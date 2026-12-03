@@ -30,6 +30,7 @@ export interface ScoreQuestionInput {
   question: Question;
   /** Turns for THIS question only. */
   transcript: TranscriptTurn[];
+  /** Default 0. Clamped to 0..MAX_SCORER_TEMPERATURE so scoring stays near-deterministic. */
   temperature?: number;
   maxTokens?: number;
   signal?: AbortSignal;
@@ -43,6 +44,7 @@ export interface ScoreQuestionResult {
   calls: number;
 }
 
+export const MAX_SCORER_TEMPERATURE = 0.1;
 const MAX_LIST_ITEMS = 5;
 const MAX_ITEM_CHARS = 300;
 
@@ -92,7 +94,7 @@ export async function scoreQuestion(input: ScoreQuestionInput): Promise<ScoreQue
       transcript: promptTranscript,
     }),
     json: true,
-    temperature: input.temperature ?? 0,
+    temperature: Math.min(Math.max(input.temperature ?? 0, 0), MAX_SCORER_TEMPERATURE),
     maxTokens: input.maxTokens ?? 2048,
     signal: input.signal,
   };

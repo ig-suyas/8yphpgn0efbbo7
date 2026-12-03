@@ -1,0 +1,149 @@
+{
+  "track": {
+    "id": "resume",
+    "title": "Resume-specific Round",
+    "description": "Templates filled from the candidate's own resume to explore ownership, depth, trade-offs and verification."
+  },
+  "questions": [
+    {
+      "id": "res-junior-001",
+      "trackId": "resume",
+      "level": "junior",
+      "requiresResume": true,
+      "text": "Your resume mentions \"{{claim}}\". Walk me through the part of that work you personally owned, and how it fit with what others were doing.",
+      "rubric": [
+        { "criterion": "Ownership", "description": "Makes clear which decisions and work were the candidate's own and which were shared", "weight": 3 },
+        { "criterion": "Depth", "description": "Gives specific detail about how their part worked", "weight": 3 },
+        { "criterion": "Context", "description": "Explains the goal and how their part connected to the whole", "weight": 2 }
+      ],
+      "keyPoints": [
+        "The problem the work addressed",
+        "Their specific responsibilities",
+        "Where they depended on or helped others",
+        "A concrete detail of the implementation or process"
+      ],
+      "followUps": [
+        "Which decision in that part was yours to make?",
+        "What did you hand over to someone else, or receive from them?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "res-junior-002",
+      "trackId": "resume",
+      "level": "junior",
+      "requiresResume": true,
+      "text": "In your project \"{{project}}\", what was one difficult decision you were involved in, what options were considered, and why did it go the way it did?",
+      "rubric": [
+        { "criterion": "Decision context", "description": "Explains the constraint or problem that forced a choice", "weight": 2 },
+        { "criterion": "Trade-offs", "description": "Compares real alternatives and what each would have cost", "weight": 3 },
+        { "criterion": "Own role", "description": "States honestly how much the candidate influenced the decision", "weight": 2 },
+        { "criterion": "Hindsight", "description": "Judges the choice using what happened later", "weight": 2 }
+      ],
+      "keyPoints": [
+        "At least two options",
+        "The criteria used to choose",
+        "Their own contribution to the choice",
+        "A consequence observed afterwards"
+      ],
+      "followUps": [
+        "What got worse or harder because of that choice?",
+        "What would have made you choose differently?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "res-junior-003",
+      "trackId": "resume",
+      "level": "junior",
+      "requiresResume": true,
+      "text": "You describe \"{{claim}}\" on your resume. How did you check that result for yourself, and what were the limits of that check?",
+      "rubric": [
+        { "criterion": "Evidence", "description": "Describes what was measured, observed or tested to support the statement", "weight": 3 },
+        { "criterion": "Method", "description": "Explains how the check was done, including any baseline or comparison", "weight": 3 },
+        { "criterion": "Limits", "description": "Recognizes uncertainty, other possible explanations or what was not checked", "weight": 2 }
+      ],
+      "keyPoints": [
+        "What success meant for this statement",
+        "How the starting point was known",
+        "The measurement, test or feedback used",
+        "What the check could not show"
+      ],
+      "followUps": [
+        "What else could have explained what you saw?",
+        "If you could check it again with more time, what would you add?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "res-junior-004",
+      "trackId": "resume",
+      "level": "junior",
+      "requiresResume": true,
+      "text": "Pick the part of \"{{project}}\" that you understand best and explain how it works from start to finish. Then tell me which part you know least well.",
+      "rubric": [
+        { "criterion": "Technical depth", "description": "Explains the chosen part accurately with its inputs, steps and results", "weight": 3 },
+        { "criterion": "Failure awareness", "description": "Describes where the part could fail and how that was handled", "weight": 2 },
+        { "criterion": "Knowledge boundaries", "description": "Identifies what they know less well and how it connects to their part", "weight": 2 }
+      ],
+      "keyPoints": [
+        "A clear path through the chosen part",
+        "Why it was built that way",
+        "What happens when something goes wrong",
+        "An honest description of a less familiar area"
+      ],
+      "followUps": [
+        "What would break first if usage grew a lot?",
+        "How would you go about learning the part you know least?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "res-junior-005",
+      "trackId": "resume",
+      "level": "junior",
+      "requiresResume": true,
+      "text": "Thinking about \"{{project}}\", tell me about something that broke or surprised you. How did you track down the cause, and what changed afterwards?",
+      "rubric": [
+        { "criterion": "Problem description", "description": "Describes a specific failure or surprise and its effect", "weight": 2 },
+        { "criterion": "Investigation", "description": "Explains how the cause was narrowed down using evidence", "weight": 3 },
+        { "criterion": "Own actions", "description": "Makes clear what the candidate did compared with others", "weight": 2 },
+        { "criterion": "Learning", "description": "States what changed in the work or in their approach", "weight": 2 }
+      ],
+      "keyPoints": [
+        "What was expected and what happened instead",
+        "Steps taken to find the cause",
+        "The fix and how it was confirmed",
+        "A change to prevent or detect it in future"
+      ],
+      "followUps": [
+        "Which first guess turned out to be wrong?",
+        "How did you know the fix really addressed the cause?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "res-junior-006",
+      "trackId": "resume",
+      "level": "junior",
+      "requiresResume": true,
+      "text": "If you could start the work behind \"{{claim}}\" again under the same constraints, what would you keep, what would you change, and why?",
+      "rubric": [
+        { "criterion": "Constraints", "description": "Explains the limits the original work operated under", "weight": 2 },
+        { "criterion": "Critical judgment", "description": "Identifies both a strength worth keeping and a real weakness", "weight": 3 },
+        { "criterion": "Reasoned change", "description": "Justifies the proposed change and notes what it would cost", "weight": 3 }
+      ],
+      "keyPoints": [
+        "The original constraints such as time, tools or people",
+        "A decision they would repeat and why",
+        "A specific change and its expected effect",
+        "A downside of that change"
+      ],
+      "followUps": [
+        "What did you not know at the start that you know now?",
+        "Which change would give the most benefit for the least effort?"
+      ],
+      "maxFollowUps": 2
+    }
+  ]
+}

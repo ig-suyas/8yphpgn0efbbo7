@@ -21,18 +21,25 @@ export const QuestionSchema = z.object({
   keyPoints: z.array(z.string().min(1)),
   followUps: z.array(z.string().min(1)),
   maxFollowUps: z.number().int().min(0).default(2),
+  /** True for templates that must be filled from a resume (`fillResumeTemplate`) before asking. */
+  requiresResume: z.boolean().default(false),
 });
-/** Parsed question (maxFollowUps always present). */
+/** Parsed question (defaulted fields always present). */
 export type Question = z.infer<typeof QuestionSchema>;
-/** Question as written in a bank file (maxFollowUps optional). */
+/** Question as written in a bank file (defaulted fields optional). */
 export type QuestionInput = z.input<typeof QuestionSchema>;
 
 export const TrackSchema = z.object({
   id: z.string().min(1),
   title: z.string().min(1),
   description: z.string().min(1),
+  /** Disabled tracks are hidden from `listTracks()` unless asked for. */
+  enabled: z.boolean().default(true),
 });
+/** Parsed track (enabled always present). */
 export type Track = z.infer<typeof TrackSchema>;
+/** Track as written in a bank file (enabled optional). */
+export type TrackInput = z.input<typeof TrackSchema>;
 
 // ---------- Interview ----------
 

@@ -21,7 +21,9 @@ npm run dev
 
 ## AI screening module
 
-`src/ai-screening/` is a self-contained, server-side-only module (interviewer, scorer, deterministic scoring). See [its README](src/ai-screening/README.md).
+`src/ai-screening/` is a self-contained, server-side-only module (interviewer, scorer, deterministic scoring, question bank). See [its README](src/ai-screening/README.md).
+
+The question bank is JSON in `src/ai-screening/data/`, one file per track. To change it, see [add a question](src/ai-screening/README.md#add-a-question) and [add a track](src/ai-screening/README.md#add-a-track).
 
 ## Design tokens
 

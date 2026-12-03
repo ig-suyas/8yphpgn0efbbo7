@@ -7,7 +7,7 @@ Self-contained AI screening module: an AI interviewer that runs a text interview
 ## Copy into another project
 
 1. Copy the whole `src/ai-screening/` folder.
-2. Install the only runtime dependency: `npm i zod` (v4). Node 20+ (global `fetch`, `AbortController`).
+2. Install the only runtime dependency: `npm i zod` (v4). Node 20+ (global `fetch`, `AbortController`). The question bank imports JSON, so TypeScript needs `"resolveJsonModule": true`.
 3. For tests: `npm i -D vitest` and include `src/**/*.test.ts`, excluding `**/*.live.test.ts`.
 
 The folder imports nothing from the host app.
@@ -26,7 +26,7 @@ The module never reads `process.env`. The host app reads these and passes them t
 ## Usage
 
 ```ts
-import { createGroqClient, nextTurn, scoreQuestion, scoreInterview, QuestionSchema } from "@/ai-screening";
+import { createGroqClient, nextTurn, scoreQuestion, scoreInterview, getTrack, pickQuestions } from "@/ai-screening";
 
 const llm = createGroqClient({
   baseUrl: process.env.GROQ_BASE_URL!,
@@ -35,7 +35,8 @@ const llm = createGroqClient({
   reasoningEffort: "low", // optional, for reasoning models
 });
 
-const question = QuestionSchema.parse(bankEntry);
+const track = getTrack("backend")!;
+const [question] = pickQuestions("backend", "junior", 3, sessionId); // same seed, same pick
 
 // Interviewer: one short message per call. Sees only track, level, question text,
 // follow-ups left and this question's transcript. Never the rubric or key points.
@@ -61,8 +62,8 @@ All types are zod schemas in `types.ts` (`XSchema` + inferred `X`).
 | Type | Fields |
 | --- | --- |
 | `Level` | `"intern" \| "junior" \| "mid" \| "senior"` |
-| `Track` | `id`, `title`, `description` |
-| `Question` | `id`, `trackId`, `level`, `text`, `rubric: {criterion, description, weight}[]` (min 1, weight ≥ 0), `keyPoints: string[]`, `followUps: string[]`, `maxFollowUps` (int ≥ 0, default 2) |
+| `Track` | `id`, `title`, `description`, `enabled` (boolean, default true) |
+| `Question` | `id`, `trackId`, `level`, `text`, `rubric: {criterion, description, weight}[]` (min 1, weight ≥ 0; bank files require > 0), `keyPoints: string[]`, `followUps: string[]`, `maxFollowUps` (int ≥ 0, default 2), `requiresResume` (boolean, default false) |
 | `TranscriptTurn` | `role: "interviewer" \| "candidate"`, `text`, `at` (ISO 8601) |
 | `CriterionScore` | `criterion`, `score` (int 0–4), `evidence: string[]` (verbatim quotes), `rationale` |
 | `Flag` | `type: "off_topic" \| "possible_external_assist" \| "injection_attempt" \| "other"`, `evidence`, `note` |
@@ -88,8 +89,71 @@ Example question (fake):
 }
 ```
 
+## Question bank
+
+One JSON file per track in `data/`, loaded and validated by `bank.ts`.
+
+| Track id | Title | Questions |
+| --- | --- | --- |
+| `frontend` | Front-end Engineer | 16 (4 per level) |
+| `backend` | Back-end Engineer | 16 (4 per level) |
+| `fullstack` | Full-stack Engineer | 16 (4 per level) |
+| `behavioral` | Behavioral Round | 12 (3 per level) |
+| `resume` | Resume-specific Round | 6 templates (all `junior`) |
+| `devops` | DevOps / Cloud | 16 (4 per level) |
+| `dsa` | Data Structures and Algorithms | 0, disabled (reserved for a later coding module) |
+
+### Add a question
+
+Append it to the `questions` array in the track's file:
+
+```json
+{
+  "id": "be-junior-005",
+  "trackId": "backend",
+  "level": "junior",
+  "text": "…",
+  "rubric": [
+    { "criterion": "…", "description": "…", "weight": 3 },
+    { "criterion": "…", "description": "…", "weight": 2 },
+    { "criterion": "…", "description": "…", "weight": 1 }
+  ],
+  "keyPoints": ["…", "…", "…", "…"],
+  "followUps": ["…", "…"],
+  "maxFollowUps": 2
+}
+```
+
+- **Id:** `<prefix>-<level>-<3 digits>`, unique across the bank. Prefixes: `fe`, `be`, `fs`, `beh`, `res`, `ops`. Don't reuse a retired id.
+- **Text:** original wording, answerable out loud in 1–3 minutes (explain, compare, reason, debug in words). No code writing, no trick questions, no real company names.
+- **Difficulty:** rises by level. Senior covers trade-offs, failure modes, scale, mentoring and ownership.
+- **Rubric:** 3–4 criteria about content and reasoning only, never accent, grammar, fluency or confidence. Weights are positive. Behavioral questions use the STAR criteria `Situation clarity`, `Own actions`, `Outcome`, `Reflection`.
+- **Also:** 4–6 `keyPoints`, 2–3 `followUps`, `maxFollowUps: 2`.
+- **Resume templates:** set `requiresResume: true` and use `{{claim}}` and/or `{{project}}`, in double quotes, in the text. Ask about ownership, depth, trade-offs and verification without accusing.
+
+`tests/bank.test.ts` fixes the counts per track and level, so update it when you change them.
+
+### Add a track
+
+1. Create `data/<id>.json` with `{ "track": { "id": "<id>", "title": "…", "description": "…" }, "questions": [] }`. Add `"enabled": false` to hide it.
+2. Import it in `bank.ts` and add it to `SOURCES` (the order there is the listing order).
+3. In `tests/bank.test.ts`, add its id prefix to `PREFIX` and update the track list and counts.
+4. Run `npm test`.
+
+Unknown keys are rejected, so a typo such as `"enable"` fails instead of being ignored.
+
+### Using resume templates
+
+```ts
+const [template] = pickQuestions("resume", "junior", 1, sessionId);
+const question = fillResumeTemplate(template, { claim, project }); // throws if a needed value is blank
+```
+
+Resume values are untrusted. `fillResumeTemplate` flattens them to one line, strips braces and markup tags, turns double quotes into single quotes and caps each at 200 characters. **This does not make them safe:** the filled question text reaches the prompts outside the `<candidate_data>` delimiters. Have a person approve extracted claims, or change the prompts to mark them as data, before accepting arbitrary resumes.
+
 ## Public API (`index.ts`)
 
+- **Question bank:** `loadBank()`, `getTrack(id)`, `listTracks({ includeDisabled? })`, `getQuestions(trackId, level)`, `pickQuestions(trackId, level, count, seed)`, `fillResumeTemplate(question, { claim, project })`, `TrackFileSchema`
 - **LLM:** `LlmClient` interface, `createGroqClient(config)`, `MockLlmClient`, `LlmError`
 - **Interview:** `nextTurn(input) → NextTurnResult`
 - **Scoring:** `scoreQuestion(input) → { report, usage, calls }`
@@ -106,6 +170,7 @@ Example question (fake):
 - Scorer output is zod-validated. Invalid JSON, a schema failure or a missing criterion triggers one repair retry. If that also fails, it throws `ScreeningError("invalid_output")`.
 - Evidence quotes must be verbatim substrings of the candidate's text (case, whitespace and smart quotes normalized). Bad quotes are dropped. A criterion scored above 0 with no valid quote triggers one retry. If it still has none, it is capped at 1 and an `other` flag explains why.
 - Scorer prompt fairness line: no penalty for accent, grammar, non-native English, pauses, nervousness or speaking style.
+- The scorer runs at temperature 0. A caller's override is clamped to 0–0.1.
 - Overall and per-question scores are computed in `scoring.ts`: `Σ(weight·score)/Σweight` on 0–4, shown as 0–100. Missing criteria count as 0. An empty rubric or zero total weight gives `null`.
 - Each prompt has a `version` and a `sha256` hash of all its static text. Both are returned with every result.
 - Every call returns token `usage`.

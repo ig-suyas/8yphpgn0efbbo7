@@ -5,6 +5,7 @@ export const track: Track = {
   id: "backend",
   title: "Back-end engineering",
   description: "APIs, data and services.",
+  enabled: true,
 };
 
 export const question: Question = {
@@ -19,6 +20,7 @@ export const question: Question = {
   keyPoints: ["KEYPOINT_SECRET use GET /orders", "KEYPOINT_SECRET cap page size"],
   followUps: ["FOLLOWUP_SECRET how would you sort?"],
   maxFollowUps: 2,
+  requiresResume: false,
 };
 
 export const ANSWER =

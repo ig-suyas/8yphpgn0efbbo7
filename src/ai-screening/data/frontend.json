@@ -1,0 +1,382 @@
+{
+  "track": {
+    "id": "frontend",
+    "title": "Front-end Engineer",
+    "description": "How browsers work, interface architecture, accessibility, performance and front-end ownership."
+  },
+  "questions": [
+    {
+      "id": "fe-intern-001",
+      "trackId": "frontend",
+      "level": "intern",
+      "text": "You type a web address into the browser and press enter. Explain in your own words what happens between that moment and seeing the finished page.",
+      "rubric": [
+        { "criterion": "Request and response", "description": "Explains that the browser finds the server, sends a request and receives a response", "weight": 2 },
+        { "criterion": "Page building", "description": "Describes how markup, styles and scripts are turned into what appears on screen", "weight": 2 },
+        { "criterion": "Order of events", "description": "Puts the steps in a sensible sequence and links each one to the next", "weight": 1 }
+      ],
+      "keyPoints": [
+        "The domain name is looked up to find a server address",
+        "A request is sent and the server returns a response with a status and content",
+        "The markup is read and further files such as styles, scripts and images are fetched",
+        "The browser works out layout and draws the page",
+        "Scripts can change the page after it first appears"
+      ],
+      "followUps": [
+        "What would you expect to see if the server could not find the page?",
+        "Why might some parts of a page appear before others?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fe-intern-002",
+      "trackId": "frontend",
+      "level": "intern",
+      "text": "Why would you use elements like buttons, navigation sections and headings instead of building everything from generic containers? Give a couple of concrete examples.",
+      "rubric": [
+        { "criterion": "Meaning of elements", "description": "Explains that specific elements tell the browser and tools what a piece of content is", "weight": 2 },
+        { "criterion": "User impact", "description": "Connects the choice to keyboard, assistive technology or search behavior", "weight": 2 },
+        { "criterion": "Concrete examples", "description": "Gives specific cases where the right element provides behavior for free", "weight": 1 }
+      ],
+      "keyPoints": [
+        "Native buttons can be focused and activated from the keyboard",
+        "Screen readers use headings and landmarks to move around a page",
+        "A generic container needs extra work to behave like a control",
+        "Meaningful structure is easier for other developers to read",
+        "Links are for going somewhere and buttons are for doing something"
+      ],
+      "followUps": [
+        "If you had to make a generic container act as a button, what would you need to add?",
+        "How would you check that a page can be used without a mouse?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fe-intern-003",
+      "trackId": "frontend",
+      "level": "intern",
+      "text": "Explain how padding, border and margin differ. Then say how you would investigate if two boxes on a page are not lining up the way you expect.",
+      "rubric": [
+        { "criterion": "Box concepts", "description": "Correctly distinguishes the space inside a box, its edge and the space outside it", "weight": 2 },
+        { "criterion": "Investigation", "description": "Describes inspecting the actual computed styles and sizes before changing code", "weight": 2 },
+        { "criterion": "Likely causes", "description": "Names plausible reasons for misalignment", "weight": 1 }
+      ],
+      "keyPoints": [
+        "Padding is inside the border and margin is outside it",
+        "Width may or may not include padding and border depending on the sizing setting",
+        "Browser developer tools show the computed box for each element",
+        "Default browser styles or inherited rules can add unexpected space",
+        "Change one thing at a time to confirm the cause"
+      ],
+      "followUps": [
+        "If a box looks wider than the width you set on it, what could explain that?",
+        "When would you use a flexible or grid layout instead of adjusting margins by hand?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fe-intern-004",
+      "trackId": "frontend",
+      "level": "intern",
+      "text": "A button on a page is supposed to show a message when clicked, but nothing happens. Talk me through how you would find the problem.",
+      "rubric": [
+        { "criterion": "Debugging approach", "description": "Follows a step by step process that narrows down where it fails", "weight": 3 },
+        { "criterion": "Use of tools", "description": "Uses the console, logging or the element inspector to gather evidence", "weight": 2 },
+        { "criterion": "Possible causes", "description": "Suggests realistic reasons a click handler would not run or would not show anything", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Check the console for errors",
+        "Confirm the script is loaded and the handler is attached to the right element",
+        "Add a log or breakpoint to see whether the handler runs",
+        "The script may run before the element exists",
+        "The message may be updated but hidden or covered by styles"
+      ],
+      "followUps": [
+        "The handler does run but the message still does not show. What would you look at next?",
+        "How would you check that your fix did not break something else?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fe-junior-001",
+      "trackId": "frontend",
+      "level": "junior",
+      "text": "A screen in your app shows a list loaded from a server. What different situations should that screen handle, and what should the user see in each one?",
+      "rubric": [
+        { "criterion": "State coverage", "description": "Identifies loading, success, empty and failure situations, and others that matter", "weight": 3 },
+        { "criterion": "User experience", "description": "Explains what the user sees and can do in each situation", "weight": 2 },
+        { "criterion": "Implementation reasoning", "description": "Explains how the code would keep these situations distinct and consistent", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Loading and empty should look different",
+        "Errors should say what happened and offer a way to retry",
+        "Slow responses and lost connections need consideration",
+        "Representing status explicitly avoids contradictory combinations",
+        "Existing data can stay visible while it is being refreshed"
+      ],
+      "followUps": [
+        "How would the design change if the list could be thousands of items long?",
+        "How would you test the failure case without breaking the real server?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fe-junior-002",
+      "trackId": "frontend",
+      "level": "junior",
+      "text": "In a component-based interface, how do values passed in from a parent differ from state a component owns? How do you decide where a piece of state should live?",
+      "rubric": [
+        { "criterion": "Core distinction", "description": "Correctly explains who controls each kind of value and who may change it", "weight": 2 },
+        { "criterion": "Placement reasoning", "description": "Gives a clear rule for placing state based on which parts need it", "weight": 3 },
+        { "criterion": "Example", "description": "Applies the reasoning to a concrete interface situation", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Passed-in values are read-only from the child's point of view",
+        "Owned state can change over time and triggers an update of the view",
+        "Shared state moves to the closest common parent",
+        "Values that can be calculated from other state need not be stored",
+        "Putting state too high causes unnecessary updates and long chains of passing values"
+      ],
+      "followUps": [
+        "What would you do if a value had to pass through many layers that do not use it?",
+        "What bugs can appear if the same information is stored in two places?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fe-junior-003",
+      "trackId": "frontend",
+      "level": "junior",
+      "text": "A search box sends a request on every keystroke, and sometimes the results shown belong to an older query. Explain why that happens and how you would fix it.",
+      "rubric": [
+        { "criterion": "Cause", "description": "Explains that responses can arrive in a different order from the requests", "weight": 3 },
+        { "criterion": "Fix", "description": "Proposes a way to ignore or cancel outdated requests", "weight": 3 },
+        { "criterion": "Request volume", "description": "Considers reducing unnecessary requests and the effect on the user", "weight": 1 }
+      ],
+      "keyPoints": [
+        "Network timing is not guaranteed",
+        "Cancel earlier requests or compare each response with the current query",
+        "Delaying until typing pauses reduces the number of requests",
+        "Delaying alone does not fully solve out of order responses",
+        "Show that results are still loading so stale content is not mistaken as current"
+      ],
+      "followUps": [
+        "How would you reproduce the problem reliably?",
+        "What would you consider when choosing how long to wait after typing stops?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fe-junior-004",
+      "trackId": "frontend",
+      "level": "junior",
+      "text": "How would you make a custom dropdown menu usable by someone who relies on a keyboard or a screen reader? Compare that with using the built-in select element.",
+      "rubric": [
+        { "criterion": "Keyboard behavior", "description": "Describes how focus, arrow keys, selection and closing should work", "weight": 2 },
+        { "criterion": "Assistive technology", "description": "Explains how roles, names and current state are communicated", "weight": 2 },
+        { "criterion": "Trade-off", "description": "Weighs the effort and risk of a custom control against the native one", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Focus must be visible and move predictably",
+        "Escape closes the menu and returns focus to the trigger",
+        "The control needs an accessible name and must announce open or closed state",
+        "The native element handles much of this already, including on touch devices",
+        "A custom control is justified only when the design truly needs it"
+      ],
+      "followUps": [
+        "How would you verify that your dropdown actually works with these users' tools?",
+        "What would you do if a designer insisted on a style the native element cannot achieve?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fe-mid-001",
+      "trackId": "frontend",
+      "level": "mid",
+      "text": "Users say a dashboard page is slow to appear and sluggish to use once it does. How would you work out where the time goes, and what would you try first?",
+      "rubric": [
+        { "criterion": "Measurement", "description": "Starts by measuring and separates loading delay from interaction delay", "weight": 3 },
+        { "criterion": "Diagnosis", "description": "Identifies plausible bottlenecks in network, rendering and script execution", "weight": 2 },
+        { "criterion": "Prioritization", "description": "Chooses fixes by expected impact and cost", "weight": 2 },
+        { "criterion": "Verification", "description": "Explains how to confirm improvement and prevent regression", "weight": 1 }
+      ],
+      "keyPoints": [
+        "Gather data from real users as well as local profiling",
+        "Check bundle size, request waterfalls and large assets",
+        "Long tasks and repeated re-rendering make interaction sluggish",
+        "Splitting code, deferring work and rendering only visible rows are options",
+        "Performance budgets or monitoring catch regressions"
+      ],
+      "followUps": [
+        "It is fast on your machine and slow for some users. How would you close that gap?",
+        "One fix helps loading but makes the code much more complex. How would you decide?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fe-mid-002",
+      "trackId": "frontend",
+      "level": "mid",
+      "text": "Compare rendering pages on the server, rendering them in the browser and generating them ahead of time. How would you choose for a product with a public marketing site and a logged-in area?",
+      "rubric": [
+        { "criterion": "Accuracy", "description": "Correctly describes how each approach produces the page", "weight": 2 },
+        { "criterion": "Trade-offs", "description": "Compares speed, freshness, cost, search visibility and complexity", "weight": 3 },
+        { "criterion": "Decision", "description": "Makes a reasoned choice for each part of the product", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Prebuilt pages are fast and cheap but can go out of date",
+        "Server rendering gives fresh content at a cost per request",
+        "Browser rendering suits highly interactive private screens but can delay first content",
+        "Different parts of one product can use different approaches",
+        "Making server output interactive in the browser has its own cost"
+      ],
+      "followUps": [
+        "Marketing wants content changes to appear within minutes. What changes?",
+        "What failures become possible when the server has to render each page?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fe-mid-003",
+      "trackId": "frontend",
+      "level": "mid",
+      "text": "Several screens in your app use the same server data, and people sometimes see old values right after editing. How would you design data fetching and caching to handle this?",
+      "rubric": [
+        { "criterion": "Problem analysis", "description": "Explains why separate copies of server data drift apart", "weight": 2 },
+        { "criterion": "Design", "description": "Proposes a coherent approach to shared caching and refreshing", "weight": 3 },
+        { "criterion": "Edge cases", "description": "Handles failed saves, concurrent changes or updates made by others", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Keep a single cached source keyed by what was requested",
+        "Invalidate or update related entries after a change",
+        "Optimistic updates need a rollback path",
+        "Decide how stale each kind of data is allowed to be",
+        "Refetch on return or listen for server updates where it matters"
+      ],
+      "followUps": [
+        "When would you avoid updating the screen before the server confirms?",
+        "How would you handle a change made by a different user?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fe-mid-004",
+      "trackId": "frontend",
+      "level": "mid",
+      "text": "Your team is building a shared set of interface components. How would you design a text input so it stays flexible without becoming hard to maintain?",
+      "rubric": [
+        { "criterion": "Interface design", "description": "Describes what the component should and should not let callers control", "weight": 3 },
+        { "criterion": "Built-in quality", "description": "Covers labelling, errors, keyboard use and consistent styling", "weight": 2 },
+        { "criterion": "Evolution", "description": "Explains how to change the component without breaking its users", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Prefer composition over a long list of options",
+        "Labels and error messages must be correctly associated with the field",
+        "Pass through standard attributes so callers are not blocked",
+        "Document intended use and test behavior",
+        "Deprecate gradually when the interface has to change"
+      ],
+      "followUps": [
+        "A team asks for a one-off variation that does not fit. How do you respond?",
+        "How would you find out which parts of the product a change would affect?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fe-senior-001",
+      "trackId": "frontend",
+      "level": "senior",
+      "text": "A large front-end codebase shared by several teams has become slow to build and risky to change. How would you decide whether to split it apart, and what would you do in either case?",
+      "rubric": [
+        { "criterion": "Diagnosis", "description": "Establishes the actual pain and its causes before choosing a structure", "weight": 2 },
+        { "criterion": "Trade-offs", "description": "Weighs independence against duplication, consistency, performance and operational cost", "weight": 3 },
+        { "criterion": "Execution plan", "description": "Gives incremental steps with ways to measure progress and stop if needed", "weight": 2 },
+        { "criterion": "Team ownership", "description": "Addresses boundaries, shared responsibility and getting teams to agree", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Measure build times, failure rates and where changes collide",
+        "Clear module boundaries and caching may solve much of it without splitting deployments",
+        "Independent deployment risks version drift and heavier downloads for users",
+        "Shared contracts and ownership need to be explicit",
+        "Migrate one area first and review the results"
+      ],
+      "followUps": [
+        "What evidence would make you reverse the decision partway through?",
+        "How would you keep the user experience consistent across independently working teams?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fe-senior-002",
+      "trackId": "frontend",
+      "level": "senior",
+      "text": "You need to move a heavily used product from an outdated interface approach to a new one without pausing feature work. How would you plan it, and how would you know it is going safely?",
+      "rubric": [
+        { "criterion": "Strategy", "description": "Plans a gradual migration where old and new can coexist", "weight": 3 },
+        { "criterion": "Risk and failure modes", "description": "Anticipates what can break and how to roll back", "weight": 3 },
+        { "criterion": "Signals", "description": "Defines measures of health and progress", "weight": 2 },
+        { "criterion": "Leadership", "description": "Covers how the work is shared, taught and kept from stalling halfway", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Migrate by route or feature behind switches",
+        "Running two approaches at once has size, consistency and mental costs",
+        "Compare errors, speed and task completion before and after",
+        "Set rules so new work does not add to the old approach",
+        "Make the business case and agree an end date for removing old code"
+      ],
+      "followUps": [
+        "The migration is half done and priorities change. What do you protect?",
+        "Which part would you move first, and why that one?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fe-senior-003",
+      "trackId": "frontend",
+      "level": "senior",
+      "text": "A release gives a small share of users a blank screen, and nobody on the team can reproduce it. How would you lead the response, and what would you change so the next one is caught earlier?",
+      "rubric": [
+        { "criterion": "Immediate response", "description": "Prioritizes reducing user harm before finding the root cause", "weight": 3 },
+        { "criterion": "Investigation", "description": "Uses evidence to narrow down the affected conditions", "weight": 3 },
+        { "criterion": "Prevention", "description": "Proposes changes to detection, rollout and failure handling", "weight": 2 },
+        { "criterion": "Coordination", "description": "Explains communication and follow-up without blaming individuals", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Roll back or disable the change early",
+        "Group error reports by browser, device, account and cached file versions",
+        "Old and new files mixed by caching can cause blank screens",
+        "Error boundaries keep one failure from taking down the whole page",
+        "Staged rollout with client-side monitoring catches problems sooner"
+      ],
+      "followUps": [
+        "There is no error reporting at all for these users. What do you do?",
+        "How would you decide when it is safe to release again?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fe-senior-004",
+      "trackId": "frontend",
+      "level": "senior",
+      "text": "A less experienced teammate ships features that work but repeatedly introduce speed and accessibility problems. How would you help them improve, and what would you change in how the team works?",
+      "rubric": [
+        { "criterion": "Understanding", "description": "Seeks the reason for the pattern before prescribing a fix", "weight": 2 },
+        { "criterion": "Mentoring", "description": "Gives a concrete plan with specific feedback and chances to practise", "weight": 3 },
+        { "criterion": "Systemic change", "description": "Improves checks and shared standards so the burden is not only on one person", "weight": 3 },
+        { "criterion": "Follow-through", "description": "Explains how progress is judged and what happens if it stalls", "weight": 1 }
+      ],
+      "keyPoints": [
+        "The cause may be missing knowledge, pressure or unclear expectations",
+        "Pair on real examples and explain the effect on users",
+        "Automated checks catch common problems but not all of them",
+        "Review checklists and examples make expectations visible",
+        "Agree specific goals and revisit them"
+      ],
+      "followUps": [
+        "What if they feel singled out by your review comments?",
+        "How would you justify time for this to someone focused only on deadlines?"
+      ],
+      "maxFollowUps": 2
+    }
+  ]
+}

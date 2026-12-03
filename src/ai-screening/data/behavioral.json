@@ -1,0 +1,287 @@
+{
+  "track": {
+    "id": "behavioral",
+    "title": "Behavioral Round",
+    "description": "Real past experiences: what happened, what the candidate did, how it turned out and what they learned."
+  },
+  "questions": [
+    {
+      "id": "beh-intern-001",
+      "trackId": "behavioral",
+      "level": "intern",
+      "text": "Tell me about a time you had to learn something new quickly for a class, a project or a job. What did you do?",
+      "rubric": [
+        { "criterion": "Situation clarity", "description": "Gives enough concrete context about what had to be learned, why and by when", "weight": 2 },
+        { "criterion": "Own actions", "description": "Describes specific steps the candidate personally took to learn", "weight": 3 },
+        { "criterion": "Outcome", "description": "States what happened as a result, including partial success", "weight": 2 },
+        { "criterion": "Reflection", "description": "Identifies something learned about how they learn or what they would change", "weight": 2 }
+      ],
+      "keyPoints": [
+        "A specific example and not a general habit",
+        "How they chose where to start",
+        "How they checked their understanding",
+        "The result and what they would do differently"
+      ],
+      "followUps": [
+        "What was the hardest part to understand, and how did you get past it?",
+        "How did you know you had learned enough?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "beh-intern-002",
+      "trackId": "behavioral",
+      "level": "intern",
+      "text": "Describe a time you got stuck on a problem and needed help. How did you decide when to ask, and what happened?",
+      "rubric": [
+        { "criterion": "Situation clarity", "description": "Explains the problem and why it blocked progress", "weight": 2 },
+        { "criterion": "Own actions", "description": "Shows what they tried first and how they asked for help", "weight": 3 },
+        { "criterion": "Outcome", "description": "States how the problem was resolved or where it ended up", "weight": 2 },
+        { "criterion": "Reflection", "description": "Considers whether the timing and way of asking were right", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Attempts made before asking",
+        "A reason for asking at that point",
+        "A clear question with context for the helper",
+        "What they can now do on their own"
+      ],
+      "followUps": [
+        "What information did you give the person you asked?",
+        "Would you ask earlier or later next time, and why?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "beh-intern-003",
+      "trackId": "behavioral",
+      "level": "intern",
+      "text": "Tell me about a time you worked with other people on a shared task. What was your part, and how did it go?",
+      "rubric": [
+        { "criterion": "Situation clarity", "description": "Describes the goal, the group and the candidate's role", "weight": 2 },
+        { "criterion": "Own actions", "description": "Separates their own contribution from what the group did", "weight": 3 },
+        { "criterion": "Outcome", "description": "States the result of the shared task", "weight": 2 },
+        { "criterion": "Reflection", "description": "Notes what worked or did not in how the group worked together", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Their specific responsibility",
+        "How the work was divided and shared",
+        "A difficulty and how they responded",
+        "The end result and a lesson"
+      ],
+      "followUps": [
+        "Was there anything your group disagreed about?",
+        "What did someone else do that you learned from?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "beh-junior-001",
+      "trackId": "behavioral",
+      "level": "junior",
+      "text": "Tell me about a time a mistake of yours affected other people or a deadline. How did you handle it?",
+      "rubric": [
+        { "criterion": "Situation clarity", "description": "Explains the mistake and who or what it affected", "weight": 2 },
+        { "criterion": "Own actions", "description": "Describes taking responsibility, informing others and fixing it", "weight": 3 },
+        { "criterion": "Outcome", "description": "States the consequences and how things were left", "weight": 2 },
+        { "criterion": "Reflection", "description": "Names a concrete change made to avoid repeating it", "weight": 3 }
+      ],
+      "keyPoints": [
+        "An honest account of their part",
+        "Telling the affected people promptly",
+        "Steps to limit the impact",
+        "A lasting change in habit or process"
+      ],
+      "followUps": [
+        "When and how did you tell the people affected?",
+        "Has the change you made been tested since?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "beh-junior-002",
+      "trackId": "behavioral",
+      "level": "junior",
+      "text": "Describe a time you received critical feedback on something you built or wrote. What did you do with it?",
+      "rubric": [
+        { "criterion": "Situation clarity", "description": "Explains what was reviewed and what the feedback was", "weight": 2 },
+        { "criterion": "Own actions", "description": "Shows how they understood, questioned or acted on the feedback", "weight": 3 },
+        { "criterion": "Outcome", "description": "States what changed in the work or the working relationship", "weight": 2 },
+        { "criterion": "Reflection", "description": "Weighs which parts were useful and what they carried forward", "weight": 2 }
+      ],
+      "keyPoints": [
+        "The actual content of the feedback",
+        "Asking for examples or clarification",
+        "Reasoned agreement or disagreement",
+        "A later piece of work where it showed"
+      ],
+      "followUps": [
+        "Was there any part you disagreed with? What did you do about it?",
+        "How has it affected the way you give feedback to others?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "beh-junior-003",
+      "trackId": "behavioral",
+      "level": "junior",
+      "text": "Tell me about a time you realized you would not finish something when you had said you would. What did you do?",
+      "rubric": [
+        { "criterion": "Situation clarity", "description": "Explains the commitment, the timing and why it slipped", "weight": 2 },
+        { "criterion": "Own actions", "description": "Describes how and when they raised it and what options they offered", "weight": 3 },
+        { "criterion": "Outcome", "description": "States what was delivered and the effect on others", "weight": 2 },
+        { "criterion": "Reflection", "description": "Identifies what they learned about estimating or communicating", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Noticing the risk and when",
+        "Raising it early with the people depending on it",
+        "Offering a reduced scope or new plan",
+        "Adjusting how they estimate afterwards"
+      ],
+      "followUps": [
+        "What was the earliest sign you could have noticed?",
+        "How did the people depending on you respond?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "beh-mid-001",
+      "trackId": "behavioral",
+      "level": "mid",
+      "text": "Tell me about a time you disagreed with a colleague about an important technical or planning decision. How did you work through it?",
+      "rubric": [
+        { "criterion": "Situation clarity", "description": "Explains the decision, both positions and what was at stake", "weight": 2 },
+        { "criterion": "Own actions", "description": "Shows how they tested assumptions, listened and argued with evidence", "weight": 3 },
+        { "criterion": "Outcome", "description": "States the decision reached and how it turned out", "weight": 2 },
+        { "criterion": "Reflection", "description": "Assesses their own position honestly with the benefit of hindsight", "weight": 3 }
+      ],
+      "keyPoints": [
+        "A fair statement of the other view",
+        "Evidence, prototype or criteria used to decide",
+        "Commitment to the decision once made",
+        "What they would change in their approach"
+      ],
+      "followUps": [
+        "What was the strongest point on the other side?",
+        "If the decision went against you, how did you support it?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "beh-mid-002",
+      "trackId": "behavioral",
+      "level": "mid",
+      "text": "Describe a piece of work where the requirements kept changing. How did you keep it moving in a useful direction?",
+      "rubric": [
+        { "criterion": "Situation clarity", "description": "Explains what was changing, who was driving it and the impact", "weight": 2 },
+        { "criterion": "Own actions", "description": "Describes how they clarified goals, made costs visible and adapted the plan", "weight": 3 },
+        { "criterion": "Outcome", "description": "States what was delivered compared with the original expectation", "weight": 2 },
+        { "criterion": "Reflection", "description": "Identifies causes of the churn and how to handle it better", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Finding the underlying goal behind the requests",
+        "Explaining the cost of each change",
+        "Delivering in small steps to get early feedback",
+        "A lesson about agreeing scope"
+      ],
+      "followUps": [
+        "Was there a change you pushed back on? How did that go?",
+        "What did you build differently because you expected more changes?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "beh-mid-003",
+      "trackId": "behavioral",
+      "level": "mid",
+      "text": "Tell me about a time you noticed a problem that was not formally yours to fix. What did you decide to do?",
+      "rubric": [
+        { "criterion": "Situation clarity", "description": "Explains the problem, who owned it and why it mattered", "weight": 2 },
+        { "criterion": "Own actions", "description": "Shows a considered choice between raising, helping or fixing, and respect for ownership", "weight": 3 },
+        { "criterion": "Outcome", "description": "States what happened to the problem", "weight": 2 },
+        { "criterion": "Reflection", "description": "Considers the cost of acting and whether it was the right level of involvement", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Evidence that the problem was real",
+        "Contacting the owner",
+        "Balancing it against their own commitments",
+        "Following up until it was resolved or consciously accepted"
+      ],
+      "followUps": [
+        "What did you set aside to spend time on this?",
+        "What would you have done if the owner had ignored you?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "beh-senior-001",
+      "trackId": "behavioral",
+      "level": "senior",
+      "text": "Tell me about an important decision you had to make with incomplete information, where being wrong would have had real consequences.",
+      "rubric": [
+        { "criterion": "Situation clarity", "description": "Explains the decision, the unknowns, the stakes and the time pressure", "weight": 2 },
+        { "criterion": "Own actions", "description": "Shows how they reduced uncertainty, weighed reversibility and involved the right people", "weight": 3 },
+        { "criterion": "Outcome", "description": "States the result and how they tracked whether the decision still held", "weight": 2 },
+        { "criterion": "Reflection", "description": "Separates quality of the reasoning from luck and describes what changed afterwards", "weight": 3 }
+      ],
+      "keyPoints": [
+        "Alternatives considered and why they were rejected",
+        "What would have caused them to change course",
+        "Who they consulted and who was accountable",
+        "An honest view of what they got wrong"
+      ],
+      "followUps": [
+        "Which assumption turned out to be the shakiest?",
+        "How did you explain the uncertainty to the people affected?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "beh-senior-002",
+      "trackId": "behavioral",
+      "level": "senior",
+      "text": "Describe a time you helped someone on your team grow in an area they found difficult. What did you change in your own approach along the way?",
+      "rubric": [
+        { "criterion": "Situation clarity", "description": "Explains the person's challenge and why it mattered", "weight": 2 },
+        { "criterion": "Own actions", "description": "Describes deliberate support, direct feedback and giving real ownership", "weight": 3 },
+        { "criterion": "Outcome", "description": "States observable change, or honestly what did not change", "weight": 2 },
+        { "criterion": "Reflection", "description": "Examines their own assumptions and how their method adapted", "weight": 3 }
+      ],
+      "keyPoints": [
+        "Understanding the person's own goals",
+        "Specific feedback with examples",
+        "Stretch work with a safety net",
+        "Adjusting when the first approach did not work",
+        "Evidence of progress over time"
+      ],
+      "followUps": [
+        "When did you step in, and when did you deliberately hold back?",
+        "What would you do if there had been no improvement?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "beh-senior-003",
+      "trackId": "behavioral",
+      "level": "senior",
+      "text": "Tell me about something you were responsible for that failed or fell well short of its goal. How did you handle it with your team and the people depending on it?",
+      "rubric": [
+        { "criterion": "Situation clarity", "description": "Explains the goal, their responsibility and how it fell short", "weight": 2 },
+        { "criterion": "Own actions", "description": "Shows ownership, honest communication, protection of the team and recovery steps", "weight": 3 },
+        { "criterion": "Outcome", "description": "States the real consequences and what was recovered", "weight": 2 },
+        { "criterion": "Reflection", "description": "Identifies systemic causes and their own part, with changes that lasted", "weight": 3 }
+      ],
+      "keyPoints": [
+        "Warning signs and when they were seen",
+        "How the news was delivered",
+        "Taking responsibility without blaming individuals",
+        "Changes to planning, process or decision making",
+        "Evidence the change helped later"
+      ],
+      "followUps": [
+        "What is the earliest point at which you could have changed course?",
+        "How did you rebuild trust afterwards?"
+      ],
+      "maxFollowUps": 2
+    }
+  ]
+}

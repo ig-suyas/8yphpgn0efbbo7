@@ -132,6 +132,28 @@ describe("scoreQuestion", () => {
     expect(llm.calls).toHaveLength(2);
   });
 
+  it("calls the model with temperature 0 on the first call, the repair and the evidence retry", async () => {
+    const unsupported = scorerJson([
+      { criterion: "API design", score: 3, evidence: ["not a real quote"] },
+      { criterion: "Pagination", score: 0, evidence: [] },
+    ]);
+    const llm = new MockLlmClient(["not json", unsupported, unsupported]);
+    await run(llm);
+    expect(llm.calls.map((c) => c.temperature)).toEqual([0, 0, 0]);
+  });
+
+  it("clamps a caller's temperature override to 0..0.1", async () => {
+    const ok = scorerJson([
+      { criterion: "API design", score: 0, evidence: [] },
+      { criterion: "Pagination", score: 0, evidence: [] },
+    ]);
+    const llm = new MockLlmClient([ok, ok, ok]);
+    for (const temperature of [0.9, 0.05, -1]) {
+      await scoreQuestion({ llm, model: "test-model", question, transcript, temperature });
+    }
+    expect(llm.calls.map((c) => c.temperature)).toEqual([0.1, 0.05, 0]);
+  });
+
   it("makes no model call when there is no answer", async () => {
     const llm = new MockLlmClient([]);
     const { report, calls } = await run(llm, turns(["interviewer", question.text]));

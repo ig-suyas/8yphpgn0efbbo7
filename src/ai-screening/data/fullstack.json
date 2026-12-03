@@ -1,0 +1,383 @@
+{
+  "track": {
+    "id": "fullstack",
+    "title": "Full-stack Engineer",
+    "description": "Features that cross the interface, the server and the database, and the judgment to connect them."
+  },
+  "questions": [
+    {
+      "id": "fs-intern-001",
+      "trackId": "fullstack",
+      "level": "intern",
+      "text": "Using a simple to-do list app as your example, explain the roles of the interface, the server and the database.",
+      "rubric": [
+        { "criterion": "Roles", "description": "Correctly describes what each of the three parts is responsible for", "weight": 3 },
+        { "criterion": "Flow", "description": "Follows one action, such as adding a task, through all the parts", "weight": 2 },
+        { "criterion": "Reasoning", "description": "Says why the responsibilities are separated", "weight": 1 }
+      ],
+      "keyPoints": [
+        "The interface shows information and collects input",
+        "The server applies rules and controls access to data",
+        "The database keeps data after the page is closed",
+        "The interface talks to the server through requests",
+        "Users should not connect to the database directly"
+      ],
+      "followUps": [
+        "What would be lost if the app had no database?",
+        "Where would you decide whether a user may delete a particular task?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fs-intern-002",
+      "trackId": "fullstack",
+      "level": "intern",
+      "text": "What is the difference between keeping data in the browser and keeping it on a server? Give an example of something you would put in each.",
+      "rubric": [
+        { "criterion": "Difference", "description": "Explains where the data lives, who can see it and how long it lasts", "weight": 3 },
+        { "criterion": "Examples", "description": "Chooses sensible examples and justifies them", "weight": 2 },
+        { "criterion": "Risks", "description": "Recognizes that browser data can be read, changed or cleared by the user", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Browser storage is tied to one device and browser",
+        "Server data can be shared across devices and users",
+        "Preferences or unsent drafts suit the browser",
+        "Important records belong on the server",
+        "Sensitive information should not be trusted to browser storage"
+      ],
+      "followUps": [
+        "What happens to your example if the user switches to a different device?",
+        "Why would it be unsafe to keep a product price only in the browser?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fs-intern-003",
+      "trackId": "fullstack",
+      "level": "intern",
+      "text": "Why would a web app check what a user types into a form both in the browser and again on the server?",
+      "rubric": [
+        { "criterion": "Browser checks", "description": "Explains the benefit of quick feedback to the user", "weight": 2 },
+        { "criterion": "Server checks", "description": "Explains that requests can bypass the interface so the server must verify", "weight": 3 },
+        { "criterion": "Example", "description": "Gives a concrete input and what could go wrong", "weight": 1 }
+      ],
+      "keyPoints": [
+        "Browser checks improve the experience but are not security",
+        "Anyone can send a request directly to the server",
+        "The server protects the stored data",
+        "Some rules can only be checked on the server, such as uniqueness",
+        "Server errors should be shown clearly in the form"
+      ],
+      "followUps": [
+        "What happens if the two sets of rules disagree?",
+        "Which check would you keep if you could only have one?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fs-intern-004",
+      "trackId": "fullstack",
+      "level": "intern",
+      "text": "You submit a form to create an item, but it never appears on the page. How would you work out whether the problem is in the interface, the server or the database?",
+      "rubric": [
+        { "criterion": "Method", "description": "Checks each step in order to locate where the chain breaks", "weight": 3 },
+        { "criterion": "Evidence", "description": "Uses network inspection, server logs and a look at the stored data", "weight": 3 },
+        { "criterion": "Causes", "description": "Suggests plausible faults at different layers", "weight": 1 }
+      ],
+      "keyPoints": [
+        "See whether a request was sent and what came back",
+        "Read server logs for errors",
+        "Check whether the record exists in the database",
+        "The item may be saved while the page fails to refresh",
+        "Reproduce with the smallest possible input"
+      ],
+      "followUps": [
+        "The record is in the database but not on screen. What are the likely reasons?",
+        "The request reports success but nothing is stored. What would you check?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fs-junior-001",
+      "trackId": "fullstack",
+      "level": "junior",
+      "text": "How would you add sign-in to a small web app? Explain how the server knows who is making each request after the user has logged in.",
+      "rubric": [
+        { "criterion": "Login flow", "description": "Describes verifying credentials safely and establishing a session", "weight": 2 },
+        { "criterion": "Identity on later requests", "description": "Explains how a session or token is sent and checked", "weight": 3 },
+        { "criterion": "Security basics", "description": "Addresses safe storage, expiry, logout and common attacks", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Passwords are hashed and sent only over an encrypted connection",
+        "A session identifier or signed token accompanies later requests",
+        "Cookie settings can limit access from scripts and other sites",
+        "Sessions should expire and be revocable",
+        "Prefer an established library or provider over writing it from scratch"
+      ],
+      "followUps": [
+        "How would you log a user out everywhere at once?",
+        "What is the difference between knowing who someone is and knowing what they may do?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fs-junior-002",
+      "trackId": "fullstack",
+      "level": "junior",
+      "text": "You are adding comments to a blog. Talk me through what you would store, which endpoints you would need and how the page would use them.",
+      "rubric": [
+        { "criterion": "Data model", "description": "Chooses sensible records, fields and relationships", "weight": 2 },
+        { "criterion": "Endpoints", "description": "Defines the operations and who is allowed to perform each", "weight": 2 },
+        { "criterion": "Page behavior", "description": "Covers loading, submitting, errors and updating the view", "weight": 2 },
+        { "criterion": "Abuse and safety", "description": "Considers unsafe content, spam or oversized input", "weight": 1 }
+      ],
+      "keyPoints": [
+        "A comment belongs to a post and an author and has a timestamp",
+        "List and create are needed first, then edit or delete with permission checks",
+        "Long comment lists need paging",
+        "User text must be displayed so it cannot run as code",
+        "Prevent double submission"
+      ],
+      "followUps": [
+        "How would your design change if replies could be nested?",
+        "What should happen to comments when a post is deleted?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fs-junior-003",
+      "trackId": "fullstack",
+      "level": "junior",
+      "text": "The browser blocks your web page from calling your own API at a different address, yet the same request works from a command-line tool. Explain why, and how you would fix it safely.",
+      "rubric": [
+        { "criterion": "Explanation", "description": "Explains that browsers restrict cross-origin reads to protect users", "weight": 3 },
+        { "criterion": "Fix", "description": "Configures the server to allow the specific trusted origin, or serves both from one origin", "weight": 3 },
+        { "criterion": "Safety", "description": "Avoids overly broad permissions, especially with credentials", "weight": 2 }
+      ],
+      "keyPoints": [
+        "The rule is enforced by the browser and not by the server or other tools",
+        "The server states which origins are allowed through response headers",
+        "Some requests trigger a preliminary check first",
+        "Allowing everyone with credentials is unsafe",
+        "A proxy on the same origin is another option"
+      ],
+      "followUps": [
+        "Does this restriction stop an attacker from calling your API? Why or why not?",
+        "How would the setup differ between local development and production?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fs-junior-004",
+      "trackId": "fullstack",
+      "level": "junior",
+      "text": "How would you let users upload a profile picture? Describe the checks and limits you would put in place on each side.",
+      "rubric": [
+        { "criterion": "Flow", "description": "Describes how the file travels, where it is stored and how it is served back", "weight": 2 },
+        { "criterion": "Validation and security", "description": "Checks size, actual file type and access on the server", "weight": 3 },
+        { "criterion": "User experience", "description": "Covers preview, progress and failure handling", "weight": 1 }
+      ],
+      "keyPoints": [
+        "File names and extensions cannot be trusted",
+        "Enforce a size limit on the server",
+        "Store files in file or object storage and keep a reference in the database",
+        "Resize or re-encode images",
+        "Old pictures need cleaning up"
+      ],
+      "followUps": [
+        "What could go wrong if you saved files using the name the user chose?",
+        "How would you handle a very slow connection?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fs-mid-001",
+      "trackId": "fullstack",
+      "level": "mid",
+      "text": "Two people can edit the same record at once, and one keeps silently overwriting the other's changes. How would you handle this from the interface down to the database?",
+      "rubric": [
+        { "criterion": "Cause", "description": "Explains the lost update caused by saving from an outdated copy", "weight": 2 },
+        { "criterion": "Mechanism", "description": "Compares version checks, locking or field-level merging", "weight": 3 },
+        { "criterion": "User resolution", "description": "Designs what the user sees and can do when a conflict happens", "weight": 3 }
+      ],
+      "keyPoints": [
+        "Send a version with each update and reject stale writes",
+        "The check and the write must happen atomically",
+        "Locks held while a person edits get abandoned and need expiry",
+        "Never discard the user's typed changes on conflict",
+        "Choose based on how often conflicts really happen"
+      ],
+      "followUps": [
+        "When would automatic merging be acceptable, and when would it be dangerous?",
+        "How would you warn someone before a conflict occurs?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fs-mid-002",
+      "trackId": "fullstack",
+      "level": "mid",
+      "text": "A report page takes half a minute to load. How would you trace the delay across the whole stack, and what changes would you consider?",
+      "rubric": [
+        { "criterion": "Tracing", "description": "Breaks the total time into measurable parts across layers", "weight": 3 },
+        { "criterion": "Options", "description": "Proposes fixes matched to the likely bottleneck", "weight": 2 },
+        { "criterion": "Trade-offs", "description": "Weighs freshness, complexity and cost, including changing the user flow", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Compare network timing, server timing and query timing",
+        "Inspect the query plan and missing indexes",
+        "Avoid sending far more data than the screen shows",
+        "Precompute results or generate them in the background",
+        "Show progress or partial results if the work is inherently slow"
+      ],
+      "followUps": [
+        "The query is already well tuned. What next?",
+        "Users insist the figures be current to the second. How does that affect your options?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fs-mid-003",
+      "trackId": "fullstack",
+      "level": "mid",
+      "text": "How would you design permissions for a shared workspace with owners, editors and viewers? Say where each check is enforced and why.",
+      "rubric": [
+        { "criterion": "Model", "description": "Represents roles and memberships in a clear, extendable way", "weight": 2 },
+        { "criterion": "Enforcement", "description": "Enforces on the server for every access path, with the interface only reflecting it", "weight": 3 },
+        { "criterion": "Edge cases", "description": "Handles role changes, the last owner, invitations or cached access", "weight": 2 },
+        { "criterion": "Testing", "description": "Explains how to gain assurance that no path is left unprotected", "weight": 1 }
+      ],
+      "keyPoints": [
+        "Check permission against the specific workspace and not only the user",
+        "Hiding a button is not protection",
+        "Centralize the rules so endpoints do not each invent their own",
+        "Filter list and search results as well as single records",
+        "Keep a record of permission changes"
+      ],
+      "followUps": [
+        "A customer asks for custom roles. What in your design has to change?",
+        "How quickly should removing someone take effect, and how would you ensure it?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fs-mid-004",
+      "trackId": "fullstack",
+      "level": "mid",
+      "text": "You are adding live notifications to a web app. Compare ways of getting updates to the browser, pick one, and explain what happens when the connection drops.",
+      "rubric": [
+        { "criterion": "Comparison", "description": "Accurately compares repeated polling, one-way server streams and two-way connections", "weight": 2 },
+        { "criterion": "Choice", "description": "Justifies a choice from the actual needs and infrastructure", "weight": 2 },
+        { "criterion": "Reliability", "description": "Handles reconnection, missed messages and duplicates", "weight": 3 }
+      ],
+      "keyPoints": [
+        "Polling is simple but wasteful or delayed",
+        "One-way streaming suits notifications",
+        "Persistent connections complicate load balancing and capacity",
+        "Reconnect with increasing delays and fetch what was missed since the last seen item",
+        "Notifications should be stored and not exist only in transit"
+      ],
+      "followUps": [
+        "What happens when thousands of browsers reconnect at the same moment?",
+        "How would you keep several open tabs consistent?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fs-senior-001",
+      "trackId": "fullstack",
+      "level": "senior",
+      "text": "You are designing a product that many separate customer organizations will use. How would you keep their data apart, and how do the trade-offs shift as the number and size of customers grow?",
+      "rubric": [
+        { "criterion": "Isolation options", "description": "Compares shared tables, separate schemas and separate databases", "weight": 2 },
+        { "criterion": "Leak prevention", "description": "Explains layered safeguards in queries, caches, files and background work", "weight": 3 },
+        { "criterion": "Scale trade-offs", "description": "Addresses noisy neighbours, migrations, cost and very large customers", "weight": 3 },
+        { "criterion": "Operations", "description": "Covers verification, deletion, restore and audit per customer", "weight": 1 }
+      ],
+      "keyPoints": [
+        "Shared storage is cheap to run but one missed filter leaks data",
+        "Enforce tenant scoping centrally, ideally also in the database",
+        "Separate databases isolate better but multiply operational work",
+        "Caches, search indexes and jobs must carry the tenant identity",
+        "Plan a path to move a large customer to its own resources"
+      ],
+      "followUps": [
+        "How would you restore one customer's data without affecting the others?",
+        "What test would give you confidence that isolation holds?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fs-senior-002",
+      "trackId": "fullstack",
+      "level": "senior",
+      "text": "Your API and the clients that use it are released on different schedules, and a breaking change is unavoidable. How would you plan the rollout so nobody is broken along the way?",
+      "rubric": [
+        { "criterion": "Compatibility plan", "description": "Sequences changes so old and new clients both work during the transition", "weight": 3 },
+        { "criterion": "Visibility", "description": "Measures who still depends on the old behavior", "weight": 2 },
+        { "criterion": "Failure modes", "description": "Anticipates cached clients, partial rollouts, data differences and rollback", "weight": 3 },
+        { "criterion": "Communication", "description": "Sets timelines and works with those affected", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Expand first, migrate clients, then remove",
+        "Version the interface or add fields without changing existing meaning",
+        "Open browser tabs may run old code for a long time",
+        "Log usage of the old form per client",
+        "Agree and announce a removal date with a fallback"
+      ],
+      "followUps": [
+        "An important client cannot migrate in time. What are your options?",
+        "How would you prevent accidental breaking changes in the future?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fs-senior-003",
+      "trackId": "fullstack",
+      "level": "senior",
+      "text": "A launch is two weeks away and you believe the planned scope cannot ship safely. How would you assess the risk, decide what to cut or keep, and bring others along?",
+      "rubric": [
+        { "criterion": "Risk assessment", "description": "Identifies specific risks with likelihood and impact based on evidence", "weight": 3 },
+        { "criterion": "Scope decisions", "description": "Proposes concrete options that protect core user value and data safety", "weight": 3 },
+        { "criterion": "Influence", "description": "Explains trade-offs to decision makers early and honestly", "weight": 2 },
+        { "criterion": "Safety net", "description": "Plans staged release, switches, monitoring and follow-up", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Separate what is irreversible or harmful from what is merely rough",
+        "Offer alternatives with consequences rather than only saying no",
+        "Release to a small group first",
+        "Be explicit about debt taken on and when it will be repaid",
+        "Protect the team from unsustainable pressure"
+      ],
+      "followUps": [
+        "Leadership decides to ship everything anyway. What do you do?",
+        "Which kinds of shortcut would you refuse, and why?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "fs-senior-004",
+      "trackId": "fullstack",
+      "level": "senior",
+      "text": "During a traffic surge, pages time out, application servers restart and the database is overloaded all at once. How would you stabilize the system, find the first cause and make it more resilient?",
+      "rubric": [
+        { "criterion": "Stabilization", "description": "Reduces load and restores core function before deep analysis", "weight": 3 },
+        { "criterion": "Causal reasoning", "description": "Distinguishes the initial trigger from knock-on effects using evidence", "weight": 3 },
+        { "criterion": "Resilience", "description": "Proposes limits, shedding and capacity changes across layers with their costs", "weight": 3 },
+        { "criterion": "Coordination", "description": "Assigns roles, communicates status and follows through afterwards", "weight": 1 }
+      ],
+      "keyPoints": [
+        "Shed or rate limit non-essential traffic",
+        "Client and server retries can sustain an overload",
+        "Restarting servers may reconnect and recompute at once",
+        "Line up timelines of metrics to find what moved first",
+        "Load test and set limits so each layer fails predictably"
+      ],
+      "followUps": [
+        "Adding more application servers made it worse. Why might that be?",
+        "How would you decide which features to switch off first?"
+      ],
+      "maxFollowUps": 2
+    }
+  ]
+}

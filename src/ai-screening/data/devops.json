@@ -1,0 +1,383 @@
+{
+  "track": {
+    "id": "devops",
+    "title": "DevOps / Cloud",
+    "description": "Delivery pipelines, infrastructure, observability, incidents, security and cost."
+  },
+  "questions": [
+    {
+      "id": "ops-intern-001",
+      "trackId": "devops",
+      "level": "intern",
+      "text": "What changes when software moves from running on your own laptop to running on a server that other people rely on? What new things do you have to think about?",
+      "rubric": [
+        { "criterion": "Differences", "description": "Identifies real differences such as environment, access and availability", "weight": 3 },
+        { "criterion": "Responsibilities", "description": "Mentions keeping it running, secure and updated", "weight": 2 },
+        { "criterion": "Examples", "description": "Illustrates with a concrete problem that could appear only on the server", "weight": 1 }
+      ],
+      "keyPoints": [
+        "Settings and installed versions may differ",
+        "It must keep running when nobody is watching",
+        "Others can reach it, so access needs controlling",
+        "Logs are needed to understand problems",
+        "Data should be backed up"
+      ],
+      "followUps": [
+        "Something works on your laptop but not on the server. What would you compare?",
+        "How would you find out that the server had stopped working?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "ops-intern-002",
+      "trackId": "devops",
+      "level": "intern",
+      "text": "Why do teams keep setup scripts and configuration in version control alongside their code? What problems does that help with?",
+      "rubric": [
+        { "criterion": "History", "description": "Explains tracking who changed what and being able to go back", "weight": 2 },
+        { "criterion": "Repeatability", "description": "Explains rebuilding the same setup consistently", "weight": 2 },
+        { "criterion": "Collaboration and limits", "description": "Covers review by others and what should not be stored there", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Changes are recorded and reversible",
+        "Others can review before a change applies",
+        "A new environment can be created the same way",
+        "Knowledge is not trapped with one person",
+        "Secrets should not be committed"
+      ],
+      "followUps": [
+        "What would you do if a password was committed by mistake?",
+        "How does a written script compare with a page of manual instructions?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "ops-intern-003",
+      "trackId": "devops",
+      "level": "intern",
+      "text": "Explain in simple terms what a container is, and why a team might package an application in one.",
+      "rubric": [
+        { "criterion": "Concept", "description": "Describes a packaged application with its dependencies running in isolation", "weight": 3 },
+        { "criterion": "Benefit", "description": "Connects it to consistency between environments and easier deployment", "weight": 2 },
+        { "criterion": "Comparison or limit", "description": "Contrasts with a full virtual machine or notes what a container does not solve", "weight": 1 }
+      ],
+      "keyPoints": [
+        "The same package runs on different machines",
+        "Containers share the host's operating system core and are lighter than virtual machines",
+        "An image is the template and a container is a running instance",
+        "Data inside a container can be lost when it is replaced",
+        "Configuration is supplied from outside"
+      ],
+      "followUps": [
+        "Where should data go if it must survive the container being replaced?",
+        "Why not build a separate image for each environment?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "ops-intern-004",
+      "trackId": "devops",
+      "level": "intern",
+      "text": "A website you help look after will not load for you. What simple checks would you make, and in what order?",
+      "rubric": [
+        { "criterion": "Order", "description": "Checks in a logical sequence from easiest and broadest to more specific", "weight": 2 },
+        { "criterion": "Layers", "description": "Considers the local connection, name lookup, server and application", "weight": 3 },
+        { "criterion": "Reporting", "description": "Says what to record and when to ask for help", "weight": 1 }
+      ],
+      "keyPoints": [
+        "See whether others and other networks have the same problem",
+        "Read the exact error message",
+        "Check the name resolves to an address",
+        "Check the server is reachable and the process is running",
+        "Look at recent changes and logs"
+      ],
+      "followUps": [
+        "It loads for your colleague but not for you. What does that suggest?",
+        "The page returns a server error. Which of your earlier checks can you now skip?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "ops-junior-001",
+      "trackId": "devops",
+      "level": "junior",
+      "text": "Describe the stages you would put in an automated pipeline that takes a code change from commit to production. What should stop a change from moving forward?",
+      "rubric": [
+        { "criterion": "Stages", "description": "Lays out building, testing, packaging and deploying in a sensible order", "weight": 2 },
+        { "criterion": "Quality gates", "description": "Explains which failures block and why", "weight": 3 },
+        { "criterion": "Safe delivery", "description": "Covers promoting the same build, verifying after release and rolling back", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Fast checks run first",
+        "Build once and promote the same artifact",
+        "Failed tests or security findings block the release",
+        "Check health after deploying",
+        "Have a quick way to return to the previous version"
+      ],
+      "followUps": [
+        "The pipeline takes an hour and people want to skip it. What would you do?",
+        "How would you deal with a test that fails only sometimes?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "ops-junior-002",
+      "trackId": "devops",
+      "level": "junior",
+      "text": "How should an application receive secrets such as database passwords? Explain what goes wrong when they are written into the code.",
+      "rubric": [
+        { "criterion": "Risks", "description": "Explains exposure through repositories, logs, images and broad access", "weight": 2 },
+        { "criterion": "Delivery method", "description": "Describes injecting secrets at run time from a protected store or environment", "weight": 3 },
+        { "criterion": "Lifecycle", "description": "Covers least privilege, rotation and response to a leak", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Anyone with the code or its history can read embedded secrets",
+        "Use separate secrets for each environment",
+        "Grant only the access needed",
+        "Avoid printing secrets in logs or pipeline output",
+        "A leaked secret must be replaced, not only deleted from the code"
+      ],
+      "followUps": [
+        "How would you change a password without taking the application down?",
+        "How would you notice if a secret had been committed?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "ops-junior-003",
+      "trackId": "devops",
+      "level": "junior",
+      "text": "A container keeps restarting shortly after it starts. How would you investigate, and what are the likely causes?",
+      "rubric": [
+        { "criterion": "Investigation", "description": "Reads logs, exit information and events before changing things", "weight": 3 },
+        { "criterion": "Causes", "description": "Lists several realistic causes and how to tell them apart", "weight": 3 },
+        { "criterion": "Fix confirmation", "description": "Explains how to verify and avoid recurrence", "weight": 1 }
+      ],
+      "keyPoints": [
+        "Check logs from the previous attempt and the exit code",
+        "Missing configuration or an unreachable dependency",
+        "Running out of memory",
+        "A health check that is too strict or starts too early",
+        "Reproduce the same image locally"
+      ],
+      "followUps": [
+        "The logs are empty. What else can you look at?",
+        "It started after a release with no code change you expected. What would you compare?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "ops-junior-004",
+      "trackId": "devops",
+      "level": "junior",
+      "text": "Compare logs, metrics and traces. For a service that returns occasional errors, how would you use each one?",
+      "rubric": [
+        { "criterion": "Definitions", "description": "Accurately distinguishes the three kinds of signal", "weight": 2 },
+        { "criterion": "Application", "description": "Uses them together to move from noticing a problem to explaining it", "weight": 3 },
+        { "criterion": "Practicality", "description": "Considers correlation identifiers, volume or cost", "weight": 1 }
+      ],
+      "keyPoints": [
+        "Metrics show how often and when",
+        "Traces show where in a chain of calls it fails or slows",
+        "Logs give detail about a specific event",
+        "A shared request identifier links them",
+        "Collecting everything forever is expensive"
+      ],
+      "followUps": [
+        "Which of these would you alert on, and why?",
+        "What should never be written to logs?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "ops-mid-001",
+      "trackId": "devops",
+      "level": "mid",
+      "text": "Compare replacing servers gradually, switching between two full environments, and releasing to a small share of traffic first. How would you choose for a service whose release also changes the database?",
+      "rubric": [
+        { "criterion": "Comparison", "description": "Accurately weighs speed of rollback, cost and exposure for each approach", "weight": 2 },
+        { "criterion": "Database compatibility", "description": "Recognizes both versions may share data and plans compatible changes", "weight": 3 },
+        { "criterion": "Decision and signals", "description": "Chooses with reasons and defines what would trigger rollback", "weight": 2 }
+      ],
+      "keyPoints": [
+        "A small traffic share limits impact but needs good metrics",
+        "Two full environments switch quickly but cost more",
+        "Schema changes must work with old and new code",
+        "Rolling back code does not roll back data",
+        "Automate comparison of error rate and latency"
+      ],
+      "followUps": [
+        "The new version gets too little traffic to judge. What would you do?",
+        "How would you handle users whose requests bounce between versions?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "ops-mid-002",
+      "trackId": "devops",
+      "level": "mid",
+      "text": "People on call keep being woken by alerts that rarely need any action. How would you redesign the alerting?",
+      "rubric": [
+        { "criterion": "Analysis", "description": "Reviews alert history to learn which are actionable", "weight": 2 },
+        { "criterion": "Design principles", "description": "Alerts on user impact with clear severity and an expected action", "weight": 3 },
+        { "criterion": "Risk management", "description": "Avoids removing signals that matter and checks the result", "weight": 2 },
+        { "criterion": "Sustainability", "description": "Considers the people on call and keeps ownership clear", "weight": 1 }
+      ],
+      "keyPoints": [
+        "Page on symptoms users feel and route minor causes elsewhere",
+        "Define service targets and alert when they are at risk",
+        "Each urgent alert needs an owner and instructions",
+        "Require conditions to persist to avoid brief spikes",
+        "Review alerts regularly"
+      ],
+      "followUps": [
+        "A noisy alert once caught a serious problem. Do you keep it?",
+        "How would you set a first target when there is no history?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "ops-mid-003",
+      "trackId": "devops",
+      "level": "mid",
+      "text": "How would you manage cloud infrastructure as code across several environments, and how would you deal with people changing things by hand?",
+      "rubric": [
+        { "criterion": "Structure", "description": "Reuses definitions while keeping environments separate and parameterized", "weight": 2 },
+        { "criterion": "Change process", "description": "Describes review, previewing changes, controlled application and shared state", "weight": 3 },
+        { "criterion": "Drift", "description": "Detects manual changes and handles them without causing damage", "weight": 3 }
+      ],
+      "keyPoints": [
+        "Review the planned changes before applying",
+        "Protect and lock the shared record of what exists",
+        "Limit who can change production directly",
+        "Detect drift regularly and either import or revert it",
+        "Provide an emergency path that is recorded afterwards"
+      ],
+      "followUps": [
+        "A planned change wants to delete and recreate a database. What do you do?",
+        "How would you bring existing hand-built resources under this process?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "ops-mid-004",
+      "trackId": "devops",
+      "level": "mid",
+      "text": "The monthly cloud bill has grown much faster than traffic. How would you find out why, and how would you reduce it without hurting reliability?",
+      "rubric": [
+        { "criterion": "Investigation", "description": "Breaks down spend by service and owner and ties it to changes", "weight": 3 },
+        { "criterion": "Reductions", "description": "Proposes concrete savings matched to findings", "weight": 2 },
+        { "criterion": "Reliability trade-offs", "description": "Weighs what each saving puts at risk", "weight": 2 },
+        { "criterion": "Ongoing control", "description": "Adds visibility and limits so growth is noticed early", "weight": 1 }
+      ],
+      "keyPoints": [
+        "Tag resources so cost has an owner",
+        "Look for idle or oversized resources and forgotten environments",
+        "Data transfer, storage retention and logging often grow quietly",
+        "Commitment discounts trade flexibility for price",
+        "Budgets and anomaly alerts"
+      ],
+      "followUps": [
+        "The biggest saving would remove your spare capacity. How do you decide?",
+        "How would you get product teams to care about cost?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "ops-senior-001",
+      "trackId": "devops",
+      "level": "senior",
+      "text": "You are asked to make a critical service survive the loss of an entire region. How would you decide what level of recovery is worth paying for, and what are the hard parts?",
+      "rubric": [
+        { "criterion": "Requirements", "description": "Derives targets for downtime and data loss from business impact", "weight": 2 },
+        { "criterion": "Design options", "description": "Compares restore from backup, standby and active in several regions", "weight": 2 },
+        { "criterion": "Hard problems", "description": "Addresses data consistency, failover decisions, hidden dependencies and failing back", "weight": 3 },
+        { "criterion": "Assurance", "description": "Explains how recovery is rehearsed and kept working over time", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Recovery time and acceptable data loss drive cost",
+        "Replication delay means some data may be lost or writes must wait",
+        "Two sides accepting writes risks conflicts",
+        "Shared services such as identity or deployment tools may live in the failed region",
+        "Untested failover should not be trusted"
+      ],
+      "followUps": [
+        "Who or what decides to fail over, and why not fully automate it?",
+        "The budget covers only half of your design. What do you keep?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "ops-senior-002",
+      "trackId": "devops",
+      "level": "senior",
+      "text": "During a major outage, several people are changing things at once and nobody is sure what is happening. How would you take control, and what would you do after service is restored?",
+      "rubric": [
+        { "criterion": "Command", "description": "Establishes roles, one coordinator and a controlled way to make changes", "weight": 3 },
+        { "criterion": "Technical judgment", "description": "Prioritizes mitigation, tests hypotheses and tracks changes", "weight": 3 },
+        { "criterion": "Communication", "description": "Keeps responders and stakeholders informed at a steady rhythm", "weight": 2 },
+        { "criterion": "Learning", "description": "Runs a blame-free review that produces owned improvements", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Pause uncoordinated changes and keep a shared timeline",
+        "Roll back recent changes before attempting clever fixes",
+        "Separate the person coordinating from those investigating",
+        "Plan rest and handover for long incidents",
+        "Fix contributing system conditions rather than blaming a person"
+      ],
+      "followUps": [
+        "A senior person keeps making changes without telling anyone. How do you handle it?",
+        "How would you check months later that the review actually improved things?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "ops-senior-003",
+      "trackId": "devops",
+      "level": "senior",
+      "text": "A growing organization has every team deploying in its own way. How would you design a shared delivery platform that teams will actually adopt, and what would you leave to them?",
+      "rubric": [
+        { "criterion": "Discovery", "description": "Starts from teams' real problems and differences", "weight": 2 },
+        { "criterion": "Design boundaries", "description": "Chooses what to standardise and what to leave flexible, with trade-offs", "weight": 3 },
+        { "criterion": "Adoption", "description": "Plans incremental rollout, support and incentives rather than only mandates", "weight": 3 },
+        { "criterion": "Platform risk", "description": "Considers the platform as a shared point of failure and bottleneck, and how success is measured", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Treat teams as customers",
+        "Offer a well-supported default path with an escape route",
+        "Standardise security, observability and rollback",
+        "A central team can become a queue if self-service is missing",
+        "Measure lead time, failure rate and recovery time"
+      ],
+      "followUps": [
+        "A strong team refuses to move. What do you do?",
+        "What would you deliberately not build in the first version?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "ops-senior-004",
+      "trackId": "devops",
+      "level": "senior",
+      "text": "You discover that a long-lived access key with very broad permissions has been exposed. Walk me through containment, investigation and what you would change about how access works.",
+      "rubric": [
+        { "criterion": "Containment", "description": "Revokes or limits access quickly while understanding what might break", "weight": 3 },
+        { "criterion": "Investigation", "description": "Uses audit records to determine use, scope and persistence by an intruder", "weight": 3 },
+        { "criterion": "Structural fix", "description": "Moves toward short-lived, narrowly scoped access with detection", "weight": 2 },
+        { "criterion": "Escalation", "description": "Involves security and other responsible people and handles disclosure duties", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Disable the key and issue replacements",
+        "Look for new accounts, keys or resources created with it",
+        "Preserve logs before they expire",
+        "Prefer temporary credentials tied to identity over stored keys",
+        "Separate accounts and least privilege limit the damage"
+      ],
+      "followUps": [
+        "Revoking the key will take production down. What do you do?",
+        "The audit logs are incomplete. What assumptions do you make?"
+      ],
+      "maxFollowUps": 2
+    }
+  ]
+}

@@ -1,0 +1,381 @@
+{
+  "track": {
+    "id": "backend",
+    "title": "Back-end Engineer",
+    "description": "APIs, data storage, correctness, background work and running services reliably."
+  },
+  "questions": [
+    {
+      "id": "be-intern-001",
+      "trackId": "backend",
+      "level": "intern",
+      "text": "Explain what happens when a client sends a request to a web server and gets a response back. What do the request method and the status code tell each side?",
+      "rubric": [
+        { "criterion": "Request and response", "description": "Explains the basic exchange and what each message carries", "weight": 2 },
+        { "criterion": "Methods", "description": "Correctly describes the intent behind common request methods", "weight": 2 },
+        { "criterion": "Status codes", "description": "Correctly describes the broad groups of status codes with examples", "weight": 2 }
+      ],
+      "keyPoints": [
+        "A request has a method, an address, headers and sometimes a body",
+        "Reading data and changing data use different methods",
+        "Success, client mistake and server failure are signalled differently",
+        "The response may include a body with data or an error message"
+      ],
+      "followUps": [
+        "What is the difference between a missing page and a request the user is not allowed to make?",
+        "Why should reading data not change anything on the server?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "be-intern-002",
+      "trackId": "backend",
+      "level": "intern",
+      "text": "What is a database index and why can it make reading data faster? Is there any cost to adding one?",
+      "rubric": [
+        { "criterion": "Concept", "description": "Explains an index as an extra structure that helps find rows without reading everything", "weight": 3 },
+        { "criterion": "Cost", "description": "Identifies the storage and write overhead", "weight": 2 },
+        { "criterion": "Usage", "description": "Gives a sensible example of when an index helps", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Without an index the database may scan the whole table",
+        "An index is useful for columns often used to filter, join or sort",
+        "Every insert or update must also maintain the index",
+        "Indexes take up extra space",
+        "A comparison with the index of a book is a reasonable way to explain it"
+      ],
+      "followUps": [
+        "Would an index help on a column that only holds yes or no? Why?",
+        "How could you check whether a query is actually using an index?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "be-intern-003",
+      "trackId": "backend",
+      "level": "intern",
+      "text": "Why should passwords never be stored as readable text? Explain what you would store instead and how checking a login would then work.",
+      "rubric": [
+        { "criterion": "Risk", "description": "Explains who could be harmed if stored passwords were exposed", "weight": 2 },
+        { "criterion": "Storage method", "description": "Describes one-way hashing with a salt", "weight": 3 },
+        { "criterion": "Login check", "description": "Explains how a submitted password is verified without recovering the original", "weight": 2 }
+      ],
+      "keyPoints": [
+        "People reuse passwords across services",
+        "Hashing is one way, unlike encryption which can be reversed",
+        "A unique salt stops identical passwords from looking the same",
+        "Use an established slow password hashing method rather than inventing one",
+        "At login the submitted password is hashed the same way and compared"
+      ],
+      "followUps": [
+        "Why is a deliberately slow method helpful here?",
+        "What should happen when someone forgets their password?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "be-intern-004",
+      "trackId": "backend",
+      "level": "intern",
+      "text": "An endpoint in your project suddenly starts returning a server error. How would you go about finding out what went wrong?",
+      "rubric": [
+        { "criterion": "Evidence gathering", "description": "Looks at logs and the exact failing request before guessing", "weight": 3 },
+        { "criterion": "Narrowing down", "description": "Isolates the cause by reproducing and checking recent changes", "weight": 2 },
+        { "criterion": "Confirming the fix", "description": "Explains how to verify the problem is solved", "weight": 1 }
+      ],
+      "keyPoints": [
+        "Read the server logs and the error trace",
+        "Reproduce with the same input",
+        "Check what changed recently in code, settings or data",
+        "Check that dependencies such as the database are reachable",
+        "Add a test for the failing case"
+      ],
+      "followUps": [
+        "The logs show nothing useful. What would you add or try next?",
+        "What information should an error message to the user leave out?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "be-junior-001",
+      "trackId": "backend",
+      "level": "junior",
+      "text": "How would you design an endpoint that returns a very long list of orders one page at a time? Compare at least two ways of paging.",
+      "rubric": [
+        { "criterion": "Endpoint design", "description": "Defines clear inputs, outputs and limits", "weight": 2 },
+        { "criterion": "Paging comparison", "description": "Compares position-based and marker-based paging with their trade-offs", "weight": 3 },
+        { "criterion": "Data behavior", "description": "Considers ordering, new records arriving and query cost", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Cap the page size",
+        "Skipping by position gets slower deep into the list",
+        "Skipping by position can repeat or miss items when data changes",
+        "A marker based on a stable sort order avoids those problems but cannot jump to any page",
+        "Return enough information for the client to ask for the next page"
+      ],
+      "followUps": [
+        "Two orders have exactly the same timestamp. How does that affect your design?",
+        "How would you let the caller filter by status?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "be-junior-002",
+      "trackId": "backend",
+      "level": "junior",
+      "text": "Explain what a database transaction gives you. Describe a situation in an online shop where leaving one out would cause a real problem.",
+      "rubric": [
+        { "criterion": "Guarantees", "description": "Explains that a group of changes succeeds or fails together and relates this to consistency", "weight": 3 },
+        { "criterion": "Scenario", "description": "Gives a realistic example with the specific bad outcome", "weight": 2 },
+        { "criterion": "Limits", "description": "Recognizes something a transaction does not solve by itself, or its cost", "weight": 1 }
+      ],
+      "keyPoints": [
+        "All or nothing behavior",
+        "Example such as taking payment while failing to record the order",
+        "Concurrent buyers can both take the last item without the right protection",
+        "Long transactions hold locks and slow others down",
+        "Calls to outside services cannot be rolled back by the database"
+      ],
+      "followUps": [
+        "Two people try to buy the last item at the same moment. What stops both succeeding?",
+        "Should sending a confirmation email be inside the transaction? Why?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "be-junior-003",
+      "trackId": "backend",
+      "level": "junior",
+      "text": "A page that lists fifty items with their owners is triggering dozens of database queries. Why might that happen, how would you confirm it, and how would you fix it?",
+      "rubric": [
+        { "criterion": "Cause", "description": "Explains how loading related records one item at a time multiplies queries", "weight": 3 },
+        { "criterion": "Confirmation", "description": "Describes how to observe the queries being run", "weight": 2 },
+        { "criterion": "Fix and trade-off", "description": "Proposes loading related data together and notes any downside", "weight": 2 }
+      ],
+      "keyPoints": [
+        "One query for the list plus one per item",
+        "Query logging or tracing shows the repetition",
+        "Join or fetch all owners in a single query",
+        "Joining can duplicate or over-fetch data",
+        "A test that counts queries can prevent it returning"
+      ],
+      "followUps": [
+        "When might fetching in two queries be better than one large join?",
+        "Would adding a cache be a good first response? Why or why not?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "be-junior-004",
+      "trackId": "backend",
+      "level": "junior",
+      "text": "How would you check incoming data on an API and reject what is wrong? What should the error response tell the caller, and what should it keep to itself?",
+      "rubric": [
+        { "criterion": "Validation approach", "description": "Checks shape, types, ranges and business rules at the boundary", "weight": 3 },
+        { "criterion": "Error design", "description": "Gives callers consistent, actionable information with suitable status codes", "weight": 2 },
+        { "criterion": "Safety", "description": "Identifies internal details or injection risks that must be handled", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Never rely on the client having validated",
+        "Say which field failed and why",
+        "Do not expose stack traces, queries or internal names",
+        "Use parameterized queries so input is not treated as code",
+        "Limit request size"
+      ],
+      "followUps": [
+        "Where would a rule such as an email already being taken be checked?",
+        "How would you keep validation rules consistent across many endpoints?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "be-mid-001",
+      "trackId": "backend",
+      "level": "mid",
+      "text": "A client may retry a payment request after a timeout. How would you design the server side so that a customer is never charged twice?",
+      "rubric": [
+        { "criterion": "Problem understanding", "description": "Explains that a timeout leaves the outcome unknown to the client", "weight": 2 },
+        { "criterion": "Idempotency design", "description": "Describes a unique request key, stored results and protection against simultaneous duplicates", "weight": 3 },
+        { "criterion": "External provider", "description": "Handles failure between calling the payment provider and recording the result", "weight": 3 },
+        { "criterion": "Operations", "description": "Covers reconciliation, expiry or monitoring", "weight": 1 }
+      ],
+      "keyPoints": [
+        "The client sends the same key on every retry of one intent",
+        "A uniqueness constraint settles concurrent duplicates",
+        "Record that the attempt started before calling the provider",
+        "Pass the key to the provider or query its status before retrying",
+        "A periodic comparison with provider records finds mismatches"
+      ],
+      "followUps": [
+        "What should the second request receive while the first is still running?",
+        "The same key arrives with a different amount. What do you do?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "be-mid-002",
+      "trackId": "backend",
+      "level": "mid",
+      "text": "Sending emails and building reports are slowing down user requests. How would you move that work into the background, and what new failure cases would you have to handle?",
+      "rubric": [
+        { "criterion": "Design", "description": "Describes queuing work, processing it separately and reporting status", "weight": 2 },
+        { "criterion": "Failure handling", "description": "Addresses retries, duplicates, poisoned jobs and lost jobs", "weight": 3 },
+        { "criterion": "Observability", "description": "Explains how backlog and failures become visible", "weight": 2 }
+      ],
+      "keyPoints": [
+        "A job may run more than once so handlers should be safe to repeat",
+        "Retry with increasing delays and set a limit",
+        "Set aside repeatedly failing jobs for inspection",
+        "Saving data and enqueuing a job can disagree if one fails",
+        "Monitor queue depth and age of the oldest job"
+      ],
+      "followUps": [
+        "How would you make sure a job is not lost if the server crashes right after saving the record?",
+        "One huge report blocks all the emails. How would you change the design?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "be-mid-003",
+      "trackId": "backend",
+      "level": "mid",
+      "text": "You want to add a cache in front of a very busy read endpoint. What would you cache, how would you keep it reasonably fresh, and what can go wrong?",
+      "rubric": [
+        { "criterion": "Suitability", "description": "Decides what is worth caching based on access patterns and tolerance for old data", "weight": 2 },
+        { "criterion": "Freshness", "description": "Compares expiry and explicit invalidation", "weight": 3 },
+        { "criterion": "Failure modes", "description": "Identifies stampedes, leaking data between users or cache outages", "weight": 3 }
+      ],
+      "keyPoints": [
+        "Measure first to confirm the read is the bottleneck",
+        "Cache keys must include everything that changes the answer, including who is asking",
+        "Many requests can rebuild an expired entry at once",
+        "The system should survive an empty or unavailable cache",
+        "Track hit rate and staleness"
+      ],
+      "followUps": [
+        "A popular entry expires and the database spikes. How would you prevent that?",
+        "When would you decide not to cache at all?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "be-mid-004",
+      "trackId": "backend",
+      "level": "mid",
+      "text": "You need to rename a column in a large table that a live service depends on, without downtime. Walk me through the steps and how you would back out.",
+      "rubric": [
+        { "criterion": "Staged plan", "description": "Orders schema and code changes so every running version keeps working", "weight": 3 },
+        { "criterion": "Data handling", "description": "Covers copying existing data safely and keeping new writes consistent", "weight": 2 },
+        { "criterion": "Rollback", "description": "Explains how each step can be reversed and when that stops being possible", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Add the new column before anything depends on it",
+        "Write to both while backfilling in small batches",
+        "Switch reads only after verifying the data matches",
+        "Remove the old column last, once nothing uses it",
+        "Watch for locks and replication delay"
+      ],
+      "followUps": [
+        "How would you check that the two columns really agree?",
+        "What else besides the service might still be reading the old column?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "be-senior-001",
+      "trackId": "backend",
+      "level": "senior",
+      "text": "A service you own keeps slowing down because something it depends on is intermittently unhealthy. How would you stop the problem from spreading, and what new trade-offs would your protections introduce?",
+      "rubric": [
+        { "criterion": "Failure propagation", "description": "Explains how waiting requests exhaust resources and cascade", "weight": 2 },
+        { "criterion": "Protections", "description": "Applies timeouts, retry limits, isolation or circuit breaking appropriately", "weight": 3 },
+        { "criterion": "Trade-offs", "description": "States what users lose or what risk each protection adds", "weight": 3 },
+        { "criterion": "Ownership", "description": "Covers agreeing expectations with the other team and observing behavior in production", "weight": 1 }
+      ],
+      "keyPoints": [
+        "Set timeouts based on the caller's own deadline",
+        "Careless retries multiply load on a struggling system",
+        "Separate resource pools keep one dependency from starving others",
+        "Offer degraded results or queue the work where acceptable",
+        "Test the failure behavior deliberately"
+      ],
+      "followUps": [
+        "How would you choose the threshold at which you stop calling the dependency?",
+        "The product owner says no degraded mode is acceptable. How do you respond?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "be-senior-002",
+      "trackId": "backend",
+      "level": "senior",
+      "text": "A single database can no longer keep up with the writes of a fast-growing product. What options would you weigh, in what order, and what would each one make harder?",
+      "rubric": [
+        { "criterion": "Analysis", "description": "Characterises the load before changing the architecture", "weight": 2 },
+        { "criterion": "Options", "description": "Presents a realistic progression from cheaper changes to partitioning", "weight": 3 },
+        { "criterion": "Consequences", "description": "Explains effects on consistency, queries, operations and future change", "weight": 3 },
+        { "criterion": "Migration safety", "description": "Plans how to move data with verification and a way back", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Remove wasteful writes and tune before restructuring",
+        "A bigger machine buys time but has a ceiling",
+        "Read copies do not solve write limits",
+        "The partition key decides hot spots and which queries become expensive",
+        "Cross-partition transactions and rebalancing are hard"
+      ],
+      "followUps": [
+        "One customer produces half of all writes. How does that change your plan?",
+        "When would you move some of the data to a different kind of store?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "be-senior-003",
+      "trackId": "backend",
+      "level": "senior",
+      "text": "You find that a bug has been quietly writing wrong account balances for a week. How would you lead the response, repair the data and prevent a repeat?",
+      "rubric": [
+        { "criterion": "Containment", "description": "Stops further damage and assesses scope early", "weight": 3 },
+        { "criterion": "Repair", "description": "Reconstructs correct values in a verifiable, reversible way that respects later activity", "weight": 3 },
+        { "criterion": "Communication", "description": "Informs affected people and stakeholders honestly and in time", "weight": 2 },
+        { "criterion": "Prevention", "description": "Adds safeguards and detection and runs a blame-free review", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Preserve evidence and original data before changing it",
+        "Find every affected record including downstream copies and decisions",
+        "Rebuild from the history of changes where one exists",
+        "Rehearse the repair and have it reviewed",
+        "Invariant checks and reconciliation would catch this far sooner"
+      ],
+      "followUps": [
+        "There is no complete history to rebuild from. What now?",
+        "Some customers already spent money based on a wrong balance. Who needs to be involved?"
+      ],
+      "maxFollowUps": 2
+    },
+    {
+      "id": "be-senior-004",
+      "trackId": "backend",
+      "level": "senior",
+      "text": "Two engineers on your team strongly disagree about splitting a working application into many small services. How would you guide the decision, and what evidence would change your mind?",
+      "rubric": [
+        { "criterion": "Framing", "description": "Turns the debate into specific problems and constraints", "weight": 2 },
+        { "criterion": "Trade-offs", "description": "Weighs team independence and scaling against distributed failure and operating cost", "weight": 3 },
+        { "criterion": "Decision process", "description": "Reaches a decision with input from both sides and records the reasoning", "weight": 2 },
+        { "criterion": "Evidence", "description": "Names concrete signals or experiments that would settle open questions", "weight": 2 }
+      ],
+      "keyPoints": [
+        "Ask what is actually painful today",
+        "Network calls add latency, partial failure and harder debugging",
+        "Clear internal modules are a cheaper first step",
+        "Team size and operational maturity matter",
+        "Try extracting one well-bounded part and measure"
+      ],
+      "followUps": [
+        "One of them still disagrees after the decision. What do you do?",
+        "What would you need in place before running the first separate service?"
+      ],
+      "maxFollowUps": 2
+    }
+  ]
+}

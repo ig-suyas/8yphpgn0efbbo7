@@ -21,6 +21,20 @@ export {
   normalizeForMatch,
 } from "./guard";
 
+export {
+  loadBank,
+  getTrack,
+  listTracks,
+  getQuestions,
+  pickQuestions,
+  fillResumeTemplate,
+  TrackFileSchema,
+  RESUME_VALUE_CHARS,
+  type BankSource,
+  type QuestionBank,
+  type ResumeValues,
+} from "./bank";
+
 export { nextTurn, type NextTurnInput, type NextTurnResult } from "./interviewer";
 export { scoreQuestion, type ScoreQuestionInput, type ScoreQuestionResult } from "./scorer";
 export {
