@@ -160,3 +160,41 @@ h4 {
     position: static !important;
   }
 }
+
+/* Candidate pages: a quiet fade on arrival (the shared curve; off under reduced motion). */
+@keyframes wf-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.page-fade {
+  animation: wf-fade-in var(--duration-slow) var(--ease-brand) both;
+}
+
+/* The primary button inverted for the ink call-to-action band on the landing page. */
+.cta-on-ink .bg-ink {
+  background-color: var(--paper);
+  color: var(--ink);
+}
+.cta-on-ink .bg-ink:hover {
+  background-color: #fff;
+}
+.cta-on-ink .bg-ink\/85 {
+  background-color: rgb(246 243 238 / 0.85);
+}
+.cta-on-ink .text-coral {
+  color: #c4462a;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

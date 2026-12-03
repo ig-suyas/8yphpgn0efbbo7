@@ -8,7 +8,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, needsSignIn, type AnswerSignals, type CandidateTurn } from "@/components/api";
-import { CalmNotice, Card, buttonClass } from "@/components/ui";
+import { EndScreen } from "@/components/candidate/end-screen";
+import { InterviewRoomView, type RoomNotice } from "@/components/candidate/room-view";
 
 type Phase = "loading" | "ready" | "sending" | "received" | "ended";
 
@@ -17,7 +18,6 @@ const RECEIVED_MS = 700;
 const KEEPALIVE_MS = 2 * 60_000;
 /** Calm retries for 429 / 503 / network problems, with the same idempotency key. */
 const RETRY_DELAYS_MS = [1500, 3000, 6000, 12000];
-const ENDED_TEXT = "This session has ended. Thank you.";
 const MAX_MS = 6 * 60 * 60 * 1000;
 const MAX_FOCUS_EVENTS = 50;
 
@@ -120,7 +120,7 @@ export function InterviewRoom() {
   const [view, setView] = useState<CandidateTurn | null>(null);
   const [phase, setPhase] = useState<Phase>("loading");
   const [text, setText] = useState("");
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<RoomNotice>(null);
   // The answer being sent, with its idempotency key and signals, so a retry never creates a duplicate.
   const pending = useRef<{ key: string; text: string; signals: AnswerSignals } | null>(null);
   const sending = useRef(false);
@@ -145,7 +145,7 @@ export function InterviewRoom() {
         return;
       }
       if (!r.ok) {
-        setNotice("We couldn't load your interview just now. Please refresh the page in a moment.");
+        setNotice("load_failed");
         return;
       }
       const turn = r.data.interview;
@@ -194,7 +194,7 @@ export function InterviewRoom() {
     let r = await api<CandidateTurn>(`/api/interviews/${view.interviewId}/answer`, { method: "POST", body });
     for (const delay of RETRY_DELAYS_MS) {
       if (r.ok || ![0, 429, 503].includes(r.problem.status)) break;
-      setNotice("One moment…");
+      setNotice("retrying");
       await sleep(delay);
       r = await api<CandidateTurn>(`/api/interviews/${view.interviewId}/answer`, { method: "POST", body });
     }
@@ -234,60 +234,25 @@ export function InterviewRoom() {
     }
     if (r.problem.code === "stale_answer" || r.problem.code === "conflict") {
       pending.current = null;
-      setNotice("The interview moved on. Refresh the page to see the current question.");
+      setNotice("moved_on");
     } else {
-      setNotice("That didn't go through. Your answer is still here, so you can try again.");
+      setNotice("failed");
     }
     setPhase("ready");
   }, [router, showTurn, signals, text, view]);
 
-  if (phase === "ended") {
-    return (
-      <Card>
-        <p className="text-lg text-ink">{ENDED_TEXT}</p>
-      </Card>
-    );
-  }
-
-  if (phase === "loading" || !view) {
-    return <Card>{notice ? <CalmNotice>{notice}</CalmNotice> : <p className="text-sm text-stone">Loading…</p>}</Card>;
-  }
+  if (phase === "ended") return <EndScreen kind="ended" />;
 
   return (
-    <Card>
-      <p className="text-xs font-medium uppercase tracking-wide text-stone">
-        {view.progress.current === 0 ? "Introduction" : `Question ${view.progress.current} of ${view.progress.total}`}
-      </p>
-
-      <p aria-live="polite" className="mt-6 whitespace-pre-line text-lg text-ink">
-        {phase === "received" ? "Got it." : view.message}
-      </p>
-
-      <form
-        className="mt-6 space-y-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void send();
-        }}
-      >
-        <label className="block">
-          <span className="sr-only">Your answer</span>
-          <textarea
-            value={text}
-            onChange={(e) => onChange(e.target.value)}
-            onPaste={signals.onPaste}
-            rows={7}
-            maxLength={6000}
-            disabled={phase !== "ready"}
-            placeholder="Type your answer here"
-            className="block w-full rounded-md border border-line bg-white px-3 py-2 text-base text-ink disabled:opacity-60"
-          />
-        </label>
-        {notice && <CalmNotice>{notice}</CalmNotice>}
-        <button type="submit" disabled={phase !== "ready"} className={buttonClass}>
-          {phase === "sending" ? "Sending…" : "Send answer"}
-        </button>
-      </form>
-    </Card>
+    <InterviewRoomView
+      phase={phase === "loading" || !view ? "loading" : phase}
+      message={view?.message ?? ""}
+      progress={view?.progress ?? { current: 0, total: 8 }}
+      text={text}
+      notice={notice}
+      onTextChange={onChange}
+      onPaste={signals.onPaste}
+      onSubmit={() => void send()}
+    />
   );
 }

@@ -16,7 +16,8 @@
     "seed:demo:clear": "node scripts/seed-demo.mjs --clear",
     "test:db": "vitest run --config vitest.db.config.mts",
     "db:explain": "node scripts/explain-admin.mjs",
-    "qa:admin": "node scripts/admin-visual-qa.mjs"
+    "qa:admin": "node scripts/admin-visual-qa.mjs",
+    "qa:candidate": "node scripts/candidate-visual-qa.mjs"
   },
   "dependencies": {
     "drizzle-orm": "0.45.4",
@@ -37,6 +38,7 @@
     "drizzle-kit": "0.31.11",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
+    "happy-dom": "^21.0.4",
     "playwright": "1.65.2",
     "tailwindcss": "4.3.3",
     "typescript": "^5",

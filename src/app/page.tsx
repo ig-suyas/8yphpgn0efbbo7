@@ -1,14 +1,31 @@
-import Link from "next/link";
-import { buttonClass } from "@/components/ui";
+import { Suspense } from "react";
+import { AccountPlaceholder, SiteFooter, SiteHeader } from "@/components/candidate/chrome";
+import { HeaderAccount } from "@/components/candidate/header-account";
+import { LandingView } from "@/components/candidate/landing";
+import { CtaPlaceholder, LandingCta } from "@/components/candidate/landing-cta";
+import { CandidateMotion } from "@/components/candidate/motion";
 
-// Placeholder home (the landing page is phase 6). Signed-out visitors are sent to /sign-in by the proxy.
+// Public landing page (the proxy lets signed-out visitors see it).
 export default function Home() {
   return (
-    <main className="flex flex-1 flex-col items-center justify-center gap-8 bg-paper px-4">
-      <h1 className="font-display text-5xl font-medium tracking-tight text-ink">Workforce</h1>
-      <Link href="/start" className={buttonClass}>
-        Start an interview
-      </Link>
-    </main>
+    <CandidateMotion>
+      <SiteHeader
+        account={
+          <Suspense fallback={<AccountPlaceholder />}>
+            <HeaderAccount />
+          </Suspense>
+        }
+      />
+      <main id="main" className="flex-1">
+        <LandingView
+          cta={
+            <Suspense fallback={<CtaPlaceholder />}>
+              <LandingCta />
+            </Suspense>
+          }
+        />
+      </main>
+      <SiteFooter />
+    </CandidateMotion>
   );
 }

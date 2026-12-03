@@ -105,6 +105,7 @@ Integrity signals (admin-only, advisory): per answer the page records time to an
 - `npm run seed:demo` / `seed:demo:clear` – sample admin data (see Admin dashboard)
 - `npm run db:explain` – EXPLAIN for the dashboard queries
 - `npm run qa:admin` – Playwright screenshots of the admin preview at 1440/1024/768/390 px into `.qa/admin/` plus DOM checks (needs `npm run dev`; set `PW_EXECUTABLE` if Playwright's own Chromium is not installed)
+- `npm run qa:candidate` – the same for the candidate pages via `/dev/candidate-preview` into `.qa/candidate/`, plus room checks (no history or score words, the answer button locks, Ctrl+Enter sends), the account menu and a reduced-motion pass
 - `npm run test:live` – one live scorer call to the LLM with fake data (reads `.env.local`, prints no secrets)
 - `npm run db:generate` / `db:migrate` / `db:check` – see Database
 - `node scripts/check-llm.mjs` – checks the configured LLM models are reachable (prints no secrets)
@@ -113,7 +114,7 @@ Integrity signals (admin-only, advisory): per answer the page records time to an
 
 Use fake answers only. Run `npm run dev`, open http://localhost:3000.
 
-1. Signed out, open `/start`, `/interview` and `/`: each redirects to `/sign-in`. `curl -i http://localhost:3000/api/interviews/current` returns 401 `application/problem+json`.
+1. Signed out, `/` shows the landing page with "Sign in to begin"; `/start` and `/interview` redirect to `/sign-in`. `curl -i http://localhost:3000/api/interviews/current` returns 401 `application/problem+json`.
 2. `/sign-in` shows the demo notice. Continue with Google (a test user). You land on `/start`. In Supabase, `users` has your row with `consent_at` set.
 3. `/start`: DSA is not in the list, the demo notice mentions focus and paste recording, and the resume box is optional. Pick Back-end, Junior, start. `/interview` shows "Introduction" and the AI interviewer asking about your stack and recent work, and only an input box (no history, no timer, no pause button).
 4. Answer the intro in one short sentence: one follow-up. Answer it: "Question 1 of 8". In Supabase, `interviews.candidate_profile` and `generated_questions` are filled.
@@ -130,6 +131,21 @@ Use fake answers only. Run `npm run dev`, open http://localhost:3000.
 15. `visits` gets a row per page view with path only; the `anon_id` cookie is httpOnly.
 16. Admin: as a non-admin (and signed out), `/admin` shows the plain 404 page and `curl -i http://localhost:3000/api/admin/overview` returns 404. Add your email to `ADMIN_EMAILS`, sign in again: `/admin` shows the overview; the account menu opens with the keyboard and closes on Escape.
 17. On a scored question, add an override with a reason: the original and the overridden values both show, the overall changes, and `admin_audit` has an `override` row. Download the CSV and delete a sample candidate (type the email): both write audit rows.
+
+### Candidate run-through (phase 6 front end)
+
+Use a fake identity and fake answers. Try it once on a laptop and once on a phone.
+
+1. Landing, signed out: `/` reveals the hero once, "How it works", "What a reviewer sees", fairness and tracks reveal as you scroll; the call to action says "Sign in to begin". View source: `<meta name="robots" content="noindex, nofollow, ...">`. `curl -I http://localhost:3000/` shows `X-Robots-Tag: noindex, nofollow, noarchive`; `/robots.txt` disallows `/`.
+2. Sign-in: one "Continue with Google" button and the demo notice. After Google, you land on `/start`; `/` now says "Start interview" and the header shows your account menu (admins also see "Admin").
+3. Start: six tracks (no DSA), a level control, the resume box (required only for Resume-based), "What to expect" with the fairness line. Start a Front-end, Junior interview.
+4. Interview, desktop: the interviewer presence on the left, the current message on the right with "Introduction" then "Question n of 8" (dots plus text, no timer). Ctrl/Cmd+Enter sends; the button locks after one click; the box clears and "Got it." shows while the interviewer thinks. No history, no scores, no red anywhere.
+5. Interview, phone: compact orb at the top, the message in the middle, the answer box pinned above the keyboard; the page does not zoom when you tap the box.
+6. Refresh-resume: type half an answer, refresh: the same question and your draft come back. Go back to `/`: it now says "Resume interview".
+7. Network trouble: in DevTools set the network offline, send: "One moment…", then a calm note that your answer is still here. Go back online and send again: one answer is recorded (check `turns` in Supabase).
+8. Finish the interview: `/done` thanks you with no score or result.
+9. With `prefers-reduced-motion` on (OS setting or DevTools rendering panel), the pages are still and complete.
+10. Visual QA without sign-in: `npm run dev`, then `npm run qa:candidate` (fixtures via `/dev/candidate-preview?view=landing|signin|start|room|thinking|retry|ended|done|...`, which is a 404 in production).
 
 ## AI screening module
 

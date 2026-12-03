@@ -2,7 +2,7 @@
 // Admin header: wordmark, nav, and the account dropdown. The dropdown works with the keyboard
 // (Enter / Space / ArrowDown open it, Escape closes it and returns focus, Tab leaves it) and closes
 // on an outside click.
-import { ChevronDown, LogOut } from "lucide-react";
+import { ChevronDown, LayoutDashboard, LogOut } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
@@ -99,11 +99,17 @@ function Avatar({ user }: { user: HeaderUser }) {
   return <InitialsAvatar initials={initials(user.name, user.email)} size="sm" />;
 }
 
-export function AccountMenu({ user, preview = false }: { user: HeaderUser; preview?: boolean }) {
+/** Extra menu links above "Sign out" (the candidate header adds "Admin" for admins). */
+export interface MenuLink {
+  href: string;
+  label: string;
+}
+
+export function AccountMenu({ user, preview = false, links = [] }: { user: HeaderUser; preview?: boolean; links?: MenuLink[] }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const itemRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
 
   useEffect(() => {
@@ -112,9 +118,17 @@ export function AccountMenu({ user, preview = false }: { user: HeaderUser; previ
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener("pointerdown", onPointer);
-    itemRef.current?.focus();
+    menuRef.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
     return () => document.removeEventListener("pointerdown", onPointer);
   }, [open]);
+
+  /** Arrow keys move between menu items. */
+  const moveFocus = (step: 1 | -1) => {
+    const items = [...(menuRef.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
+    if (!items.length) return;
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    items[(at + step + items.length) % items.length].focus();
+  };
 
   const close = (refocus: boolean) => {
     setOpen(false);
@@ -145,6 +159,7 @@ export function AccountMenu({ user, preview = false }: { user: HeaderUser; previ
       </button>
       {open ? (
         <div
+          ref={menuRef}
           id={menuId}
           role="menu"
           aria-label="Account"
@@ -152,6 +167,10 @@ export function AccountMenu({ user, preview = false }: { user: HeaderUser; previ
             if (e.key === "Escape") {
               e.preventDefault();
               close(true);
+            }
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              moveFocus(e.key === "ArrowDown" ? 1 : -1);
             }
             if (e.key === "Tab") close(false);
           }}
@@ -162,10 +181,25 @@ export function AccountMenu({ user, preview = false }: { user: HeaderUser; previ
             {user.name ? <p className="mt-1 truncate text-sm font-medium text-ink">{user.name}</p> : null}
             <p className="truncate text-sm text-ink-soft">{user.email}</p>
           </div>
+          {links.length ? (
+            <div className="border-t border-line py-2" role="none">
+              {links.map((l) => (
+                <Link
+                  key={l.href}
+                  href={l.href}
+                  role="menuitem"
+                  onClick={() => setOpen(false)}
+                  className={`flex min-h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm text-ink transition-colors duration-150 ease-brand hover:bg-stone-wash focus:bg-stone-wash ${focusRing}`}
+                >
+                  <LayoutDashboard aria-hidden size={16} className="text-ink-soft" />
+                  {l.label}
+                </Link>
+              ))}
+            </div>
+          ) : null}
           <div className="border-t border-line pt-2" role="none">
             <form action={preview ? undefined : signOutAction} role="none" onSubmit={preview ? (e) => e.preventDefault() : undefined}>
               <button
-                ref={itemRef}
                 type="submit"
                 role="menuitem"
                 className={`flex min-h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm text-ink transition-colors duration-150 ease-brand hover:bg-stone-wash focus:bg-stone-wash ${focusRing}`}

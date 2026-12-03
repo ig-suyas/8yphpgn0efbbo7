@@ -15,7 +15,7 @@ export function adminFrom(user: Partial<AppSessionUser> | null | undefined, admi
 }
 
 export const ADMIN_PATH = /^\/(admin|api\/admin)(\/|$)/;
-export const DEV_PREVIEW_PATH = /^\/dev\/admin-preview\/?$/;
+export const DEV_PREVIEW_PATH = /^\/dev\/(admin|candidate)-preview\/?$/;
 
 export type GateDecision = "next" | "not_found_page" | "not_found_api";
 
@@ -26,8 +26,7 @@ export function adminGate(pathname: string, user: Partial<AppSessionUser> | null
   return pathname.startsWith("/api/") ? "not_found_api" : "not_found_page";
 }
 
-/** The dev preview is public only outside production (the page itself also 404s in production). */
-/** Every dev-only path. */
+/** Every dev-only path. The previews are public only outside production (the pages also 404 in production). */
 export const DEV_PATH = /^\/dev(\/|$)/;
 
 export function isDevPreviewPublic(pathname: string, nodeEnv: string | undefined): boolean {

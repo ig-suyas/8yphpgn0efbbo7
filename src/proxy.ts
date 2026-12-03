@@ -1,22 +1,32 @@
-// Deny by default: every route needs a signed-in, consented user, except sign-in, Auth.js routes,
+// Deny by default: every route needs a signed-in, consented user, except the landing page, sign-in, Auth.js routes,
 // visit logging and static files. Route handlers check the session again on the server (requireUser).
 // Admin paths (/admin, /api/admin) answer 404 to anyone who is not an admin, signed out included;
 // admin pages, APIs and actions check again on the server. /dev paths answer 404 in production.
-import NextAuth from "next-auth";
+import NextAuth, { type NextAuthRequest } from "next-auth";
 import { NextResponse } from "next/server";
 import { adminGate, devGate } from "@/server/admin/gate";
 import { authConfig, type AppSessionUser } from "@/server/auth/config";
 import { problem } from "@/server/http";
+import { X_ROBOTS_TAG } from "@/lib/site";
 
 const { auth } = NextAuth(authConfig);
 
-const PUBLIC_PATHS = [/^\/sign-in\/?$/, /^\/api\/auth(\/|$)/, /^\/api\/visit\/?$/];
+// The landing page is public; it shows a sign-in call to action to signed-out visitors.
+const PUBLIC_PATHS = [/^\/$/, /^\/sign-in\/?$/, /^\/api\/auth(\/|$)/, /^\/api\/visit\/?$/];
 
 /** A path no route matches, so the rewrite renders the app's not-found page with a 404 status. */
 const NOT_FOUND_PATH = "/__not-found";
 const notFoundPage = (origin: string) => NextResponse.rewrite(new URL(NOT_FOUND_PATH, origin), { status: 404 });
 
-export const proxy = auth((req) => {
+/** Every response the proxy produces itself (redirects, 401/404s) also carries X-Robots-Tag. */
+function tagged(res: Response): Response {
+  res.headers.set("X-Robots-Tag", X_ROBOTS_TAG);
+  return res;
+}
+
+export const proxy = auth((req) => tagged(decide(req)));
+
+function decide(req: NextAuthRequest): Response {
   const { pathname } = req.nextUrl;
   if (PUBLIC_PATHS.some((re) => re.test(pathname))) return NextResponse.next();
   const dev = devGate(pathname, process.env.NODE_ENV);
@@ -37,7 +47,7 @@ export const proxy = auth((req) => {
     return problem(401, "unauthenticated", "Please sign in to continue.");
   }
   return NextResponse.redirect(new URL("/sign-in", req.nextUrl.origin));
-});
+}
 
 export const config = {
   // Skip Next internals and static files.
