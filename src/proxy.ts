@@ -1,7 +1,10 @@
 // Deny by default: every route needs a signed-in, consented user, except sign-in, Auth.js routes,
 // visit logging and static files. Route handlers check the session again on the server (requireUser).
+// Admin paths (/admin, /api/admin) answer 404 to anyone who is not an admin, signed out included;
+// admin pages, APIs and actions check again on the server. /dev paths answer 404 in production.
 import NextAuth from "next-auth";
 import { NextResponse } from "next/server";
+import { adminGate, devGate } from "@/server/admin/gate";
 import { authConfig, type AppSessionUser } from "@/server/auth/config";
 import { problem } from "@/server/http";
 
@@ -9,11 +12,24 @@ const { auth } = NextAuth(authConfig);
 
 const PUBLIC_PATHS = [/^\/sign-in\/?$/, /^\/api\/auth(\/|$)/, /^\/api\/visit\/?$/];
 
+/** A path no route matches, so the rewrite renders the app's not-found page with a 404 status. */
+const NOT_FOUND_PATH = "/__not-found";
+const notFoundPage = (origin: string) => NextResponse.rewrite(new URL(NOT_FOUND_PATH, origin), { status: 404 });
+
 export const proxy = auth((req) => {
   const { pathname } = req.nextUrl;
   if (PUBLIC_PATHS.some((re) => re.test(pathname))) return NextResponse.next();
+  const dev = devGate(pathname, process.env.NODE_ENV);
+  if (dev === "next") return NextResponse.next();
+  if (dev === "not_found_page") return notFoundPage(req.nextUrl.origin);
 
   const user = req.auth?.user as Partial<AppSessionUser> | undefined;
+
+  const gate = adminGate(pathname, user);
+  if (gate === "next") return NextResponse.next();
+  if (gate === "not_found_api") return problem(404, "not_found", "Not found.");
+  if (gate === "not_found_page") return notFoundPage(req.nextUrl.origin);
+
   const ok = Boolean(user?.id && user.emailVerified && user.consented);
   if (ok) return NextResponse.next();
 

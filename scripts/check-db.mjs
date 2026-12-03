@@ -6,7 +6,7 @@ import postgres from "postgres";
 
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 
-const TABLES = ["users", "visits", "interviews", "turns", "question_reports", "overrides"];
+const TABLES = ["users", "visits", "interviews", "turns", "question_reports", "overrides", "admin_audit"];
 
 if (!process.env.DATABASE_URL?.trim()) {
   console.log("FAIL connection: DATABASE_URL is empty");
@@ -49,7 +49,7 @@ try {
   ];
   const cols = await sql`
     select table_name, column_name from information_schema.columns
-    where table_schema = 'public' and table_name in ('interviews', 'turns')`;
+    where table_schema = 'public' and table_name in ('interviews', 'turns', 'users', 'visits')`;
   const have = new Set(cols.map((c) => `${c.table_name}.${c.column_name}`));
   const missing = COLUMNS.filter(([t, c]) => !have.has(`${t}.${c}`));
   if (missing.length) {
@@ -57,6 +57,28 @@ try {
     failed = true;
   } else {
     console.log("OK   phase 4b columns present");
+  }
+
+  // Phase 5 (migration 0002): sample-data flags and dashboard indexes.
+  const P5 = [
+    ["interviews", "is_demo"],
+    ["users", "is_demo"],
+    ["visits", "is_demo"],
+  ];
+  const missing5 = P5.filter(([t, c]) => !have.has(`${t}.${c}`));
+  const idx = await sql`
+    select indexname from pg_indexes where schemaname = 'public' and indexname = any(${[
+      "interviews_status_started_idx",
+      "interviews_started_at_idx",
+      "interviews_user_status_idx",
+      "interviews_last_activity_idx",
+      "users_last_login_idx",
+    ]})`;
+  if (missing5.length || idx.length !== 5) {
+    console.log(`FAIL phase 5: ${missing5.length} column(s), ${5 - idx.length} index(es) missing (run npm run db:migrate)`);
+    failed = true;
+  } else {
+    console.log("OK   phase 5 columns and indexes present");
   }
 } catch (e) {
   console.log(`FAIL connection code=${e?.code ?? "unknown"}`);

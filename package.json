@@ -11,10 +11,16 @@
     "test:live": "vitest run --config vitest.live.config.mts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node scripts/db-migrate.mjs",
-    "db:check": "node scripts/check-db.mjs"
+    "db:check": "node scripts/check-db.mjs",
+    "seed:demo": "node scripts/seed-demo.mjs",
+    "seed:demo:clear": "node scripts/seed-demo.mjs --clear",
+    "test:db": "vitest run --config vitest.db.config.mts",
+    "db:explain": "node scripts/explain-admin.mjs",
+    "qa:admin": "node scripts/admin-visual-qa.mjs"
   },
   "dependencies": {
     "drizzle-orm": "0.45.4",
+    "lucide-react": "1.83.0",
     "motion": "^14.14.0",
     "next": "16.5.0",
     "next-auth": "5.0.0-beta.32",
@@ -31,6 +37,7 @@
     "drizzle-kit": "0.31.11",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
+    "playwright": "1.65.2",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^5.1.2"

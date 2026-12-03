@@ -4,6 +4,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
   index,
   integer,
@@ -46,9 +47,12 @@ export const users = pgTable(
     firstLoginAt: tz("first_login_at").notNull().defaultNow(),
     lastLoginAt: tz("last_login_at").notNull().defaultNow(),
     consentAt: tz("consent_at"),
+    /** Sample data from `npm run seed:demo`. Removed by `npm run seed:demo:clear`. */
+    isDemo: boolean("is_demo").notNull().default(false),
   },
   (t) => [
     uniqueIndex("users_email_key").on(t.email),
+    index("users_last_login_idx").on(t.lastLoginAt),
     check("users_email_lowercase", sql`${t.email} = lower(${t.email})`),
     check("users_email_length", sql`char_length(${t.email}) between 3 and 320`),
   ],
@@ -62,6 +66,8 @@ export const visits = pgTable(
     path: text("path").notNull(),
     referrer: text("referrer"),
     createdAt: tz("created_at").notNull().defaultNow(),
+    /** Sample data from `npm run seed:demo`. */
+    isDemo: boolean("is_demo").notNull().default(false),
   },
   (t) => [
     index("visits_created_at_idx").on(t.createdAt),
@@ -97,10 +103,15 @@ export const interviews = pgTable(
     startedAt: tz("started_at").notNull().defaultNow(),
     finishedAt: tz("finished_at"),
     lastActivityAt: tz("last_activity_at").notNull().defaultNow(),
+    /** Sample data from `npm run seed:demo`. */
+    isDemo: boolean("is_demo").notNull().default(false),
   },
   (t) => [
     index("interviews_user_status_idx").on(t.userId, t.status),
     index("interviews_started_at_idx").on(t.startedAt),
+    // Admin dashboard: status filter + newest first, and "last activity" sorting.
+    index("interviews_status_started_idx").on(t.status, t.startedAt),
+    index("interviews_last_activity_idx").on(t.lastActivityAt),
     // At most one active interview per user.
     uniqueIndex("interviews_one_active_per_user")
       .on(t.userId)
@@ -210,6 +221,33 @@ export const overrides = pgTable(
     check("overrides_new_score_check", sql`${t.newScore} between 0 and 4`),
     check("overrides_reason_length", sql`char_length(${t.reason}) between 1 and 1000`),
     check("overrides_by_email_lowercase", sql`${t.byEmail} = lower(${t.byEmail})`),
+  ],
+).enableRLS();
+
+export const ADMIN_AUDIT_ACTIONS = ["override", "retry_scoring", "delete_candidate", "export_csv"] as const;
+export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[number];
+
+/**
+ * Who did what in the admin dashboard. `target` is an interview id (or "candidates" for an export).
+ * No candidate personal data is stored here, so a deleted candidate leaves no email behind.
+ */
+export const adminAudit = pgTable(
+  "admin_audit",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    actorEmail: text("actor_email").notNull(),
+    action: text("action", { enum: ADMIN_AUDIT_ACTIONS }).notNull(),
+    target: text("target").notNull(),
+    /** Small, non-personal context (question id, criterion, row count, filters). */
+    detail: jsonb("detail").$type<Record<string, string | number | boolean | null>>(),
+    createdAt: tz("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("admin_audit_created_at_idx").on(t.createdAt),
+    index("admin_audit_target_idx").on(t.target),
+    check("admin_audit_action_check", sql`${t.action} in (${inList(ADMIN_AUDIT_ACTIONS)})`),
+    check("admin_audit_actor_lowercase", sql`${t.actorEmail} = lower(${t.actorEmail})`),
+    check("admin_audit_target_length", sql`char_length(${t.target}) between 1 and 200`),
   ],
 ).enableRLS();
 

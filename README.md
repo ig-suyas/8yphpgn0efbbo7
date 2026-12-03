@@ -34,7 +34,7 @@ Tables: `users`, `visits`, `interviews`, `turns`, `question_reports`, `overrides
 ```bash
 npm run db:generate   # after editing src/server/db/schema.ts: writes a new SQL file to ./drizzle
 npm run db:migrate    # applies pending migrations in ./drizzle to DATABASE_URL
-npm run db:check      # connection + every table exists with RLS on and 0 policies + phase 4b columns (OK/FAIL only)
+npm run db:check      # connection + every table exists with RLS on and 0 policies + phase 4b/5 columns and indexes (OK/FAIL only)
 ```
 
 Review each generated SQL file before applying it, and commit it with the schema change. `db:migrate` uses the same pooler string with `prepare: false`.
@@ -47,7 +47,31 @@ Free Supabase projects pause after about a week without database activity. Resum
 - Only Google accounts with a verified email can sign in. While the Google consent screen is in **Testing** mode, only the listed test users can sign in.
 - The sign-in page shows the demo notice. Continuing records `consent_at`.
 - Deny by default (`src/proxy.ts`): every route needs a signed-in, consented user, except `/sign-in`, `/api/auth/*`, `/api/visit` and static files. Route handlers check the session again on the server.
-- Admin = verified session email listed in `ADMIN_EMAILS` (case-insensitive), checked on the server (`requireAdmin`). Admin pages come in phase 5.
+- Admin = verified session email listed in `ADMIN_EMAILS` (case-insensitive), checked on the server on every admin page, API route and action. Anyone else (signed out included) gets a plain 404 on `/admin*` and `/api/admin/*`.
+
+## Admin dashboard
+
+| Page | Shows |
+| --- | --- |
+| `/admin` | Funnel (unique visitors, signed in, started, completed, abandoned, in progress) with conversion, daily trend, recent interviews. Range: 7 days, 30 days, all time. |
+| `/admin/candidates` | Search, filters, sort, pagination, CSV download of the filtered rows. Table on desktop, cards on tablet and phone. |
+| `/admin/candidates/:interviewId` | Score basis per question (rubric, criterion scores, rationale, evidence highlighted in the transcript), overrides (original kept), AI flags, integrity signals (never change scores), transcript by turn kind, profile, resume claims, memory notes, retry scoring, delete candidate data (typed email), print. |
+
+| API (admin only, same-origin, rate limited, problem-details errors) | Does |
+| --- | --- |
+| `GET /api/admin/overview?range=7d\|30d\|all&sample=0\|1` | Funnel, trend, recent |
+| `GET /api/admin/candidates?q&status&track&level&sort&dir&page&pageSize&sample` | Page of candidates (page size max 100, stable order) |
+| `GET /api/admin/candidates/export?...` | CSV of the filtered rows (max 5000; formula injection neutralized); writes an audit row |
+| `GET /api/admin/interviews/:id` | Candidate detail |
+| `DELETE /api/admin/interviews/:id` | `{ confirmEmail }`; hard delete; audit row |
+| `POST /api/admin/interviews/:id/overrides` | `{ questionId, criterion, newScore 0-4, reason }`; audit row |
+| `POST /api/admin/interviews/:id/retry` | `{ questionId }` for a pending or failed report; audit row |
+
+Every override, retry, delete and CSV export writes an `admin_audit` row (who, action, target, when).
+
+Sample data (your own database only, never in a startup path): `npm run seed:demo` adds 12 invented candidates (`@example.test`, `is_demo = true`) with visits over 30 days; `npm run seed:demo:clear` removes only `is_demo` rows. The script reads `DATABASE_URL` from `.env.local` and refuses to run when `NODE_ENV=production`, `VERCEL` or `CI` is set. Sample rows carry a "Sample" chip and can be hidden in the UI.
+
+Design preview without sign-in: `/dev/admin-preview?view=overview|empty|candidates|detail|states` renders the admin views from fixtures in development only (404 in production).
 
 ## Candidate API (server only, JSON, problem-details errors)
 
@@ -77,6 +101,10 @@ Integrity signals (admin-only, advisory): per answer the page records time to an
 - `npm run build` – production build
 - `npm run lint` – ESLint
 - `npm test` – unit tests (vitest, no network, no database)
+- `npm run test:db` – admin repository tests against `DATABASE_URL` (each test in a rolled-back transaction)
+- `npm run seed:demo` / `seed:demo:clear` – sample admin data (see Admin dashboard)
+- `npm run db:explain` – EXPLAIN for the dashboard queries
+- `npm run qa:admin` – Playwright screenshots of the admin preview at 1440/1024/768/390 px into `.qa/admin/` plus DOM checks (needs `npm run dev`; set `PW_EXECUTABLE` if Playwright's own Chromium is not installed)
 - `npm run test:live` – one live scorer call to the LLM with fake data (reads `.env.local`, prints no secrets)
 - `npm run db:generate` / `db:migrate` / `db:check` – see Database
 - `node scripts/check-llm.mjs` – checks the configured LLM models are reachable (prints no secrets)
@@ -100,6 +128,8 @@ Use fake answers only. Run `npm run dev`, open http://localhost:3000.
 13. Second account: sign in as another test user and `POST /api/interviews/<first user's id>/answer` from the browser console: 404.
 14. Network tab: no response contains scores, flags, rubric, key points, profile, signals or a transcript.
 15. `visits` gets a row per page view with path only; the `anon_id` cookie is httpOnly.
+16. Admin: as a non-admin (and signed out), `/admin` shows the plain 404 page and `curl -i http://localhost:3000/api/admin/overview` returns 404. Add your email to `ADMIN_EMAILS`, sign in again: `/admin` shows the overview; the account menu opens with the keyboard and closes on Escape.
+17. On a scored question, add an override with a reason: the original and the overridden values both show, the overall changes, and `admin_audit` has an `override` row. Download the CSV and delete a sample candidate (type the email): both write audit rows.
 
 ## AI screening module
 

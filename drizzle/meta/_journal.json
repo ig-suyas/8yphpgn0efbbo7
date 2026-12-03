@@ -15,6 +15,13 @@
       "when": 1796304352827,
       "tag": "0001_phase4b_continuous",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796305539762,
+      "tag": "0002_phase5_admin",
+      "breakpoints": true
     }
   ]
 }

@@ -10,6 +10,13 @@
   --stone: #8a948c;
   --line: #e3ded5;
 
+  /* Derived tints (admin). Text pairs below are checked for WCAG AA. */
+  --ink-soft: #55625a; /* muted text on paper: 5.8:1 */
+  --coral-wash: #fdebe5; /* evidence highlight, in-progress badge */
+  --coral-ink: #a6402a; /* text on coral-wash: 5.4:1 */
+  --sage-ink: #2d4a3a; /* text on sage: 7.6:1 */
+  --stone-wash: #ece8e1; /* abandoned badge, skeletons */
+
   /* Motion: one shared easing curve (mirrored in src/lib/motion.ts) */
   --ease-brand: cubic-bezier(0.22, 1, 0.36, 1);
   --duration-fast: 160ms;
@@ -25,6 +32,11 @@
   --color-sage: var(--sage);
   --color-stone: var(--stone);
   --color-line: var(--line);
+  --color-ink-soft: var(--ink-soft);
+  --color-coral-wash: var(--coral-wash);
+  --color-coral-ink: var(--coral-ink);
+  --color-sage-ink: var(--sage-ink);
+  --color-stone-wash: var(--stone-wash);
 
   /* Fonts -> font-display, font-sans */
   --font-display: var(--font-fraunces), Georgia, serif;
@@ -95,5 +107,56 @@ h4 {
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* Admin: tabular numerals and print. */
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes wf-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--stone-wash) 0%, #f3f0ea 50%, var(--stone-wash) 100%);
+  background-size: 200% 100%;
+  animation: wf-shimmer 1.6s var(--ease-brand) infinite;
+  border-radius: var(--radius-sm);
+}
+
+@media print {
+  @page {
+    margin: 16mm 14mm;
+  }
+  body {
+    background: #fff;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-break {
+    break-before: page;
+  }
+  .print-avoid {
+    break-inside: avoid;
+  }
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+  mark {
+    background: #fdebe5 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .print-static {
+    position: static !important;
   }
 }

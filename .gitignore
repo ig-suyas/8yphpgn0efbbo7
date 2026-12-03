@@ -43,3 +43,6 @@ next-env.d.ts
 
 # private working notes
 HANDOFF.md
+
+# visual QA output
+/.qa/
