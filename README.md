@@ -15,7 +15,13 @@ npm run dev
 - `npm run dev` – local dev server
 - `npm run build` – production build
 - `npm run lint` – ESLint
+- `npm test` – unit tests (vitest, no network)
+- `npm run test:live` – one live scorer call to the LLM with fake data (reads `.env.local`, prints no secrets)
 - `node scripts/check-llm.mjs` – checks the configured LLM models are reachable (prints no secrets)
+
+## AI screening module
+
+`src/ai-screening/` is a self-contained, server-side-only module (interviewer, scorer, deterministic scoring). See [its README](src/ai-screening/README.md).
 
 ## Design tokens
 
