@@ -1,0 +1,98 @@
+// Test helpers for the interview flow: a fake LLM that routes by prompt type, and a service harness.
+// Fake data only.
+import type { ChatRequest, ChatResponse, LlmClient } from "@/ai-screening";
+import { MemoryInterviewRepo } from "@/server/interview/memory-repo";
+import type { ServiceDeps } from "@/server/interview/service";
+
+export type CallKind = "probe" | "interviewer" | "scorer" | "resume";
+type Reply = string | Error | ((req: ChatRequest) => string);
+
+export function callKind(req: ChatRequest): CallKind {
+  const system = req.messages[0]?.content ?? "";
+  if (system.includes("Your output is private")) return "probe";
+  if (system.includes("AI interviewer")) return "interviewer";
+  if (system.includes("interview scorer")) return "scorer";
+  if (system.includes("pick concrete things to ask about")) return "resume";
+  throw new Error("FakeLlm: unknown prompt");
+}
+
+/** Reads the rubric and candidate text out of a scorer prompt and returns valid scorer JSON. */
+export function validScorerReply(req: ChatRequest): string {
+  const user = req.messages[1].content;
+  const rubric = [...user.matchAll(/^- ([^:\n]+):/gm)].map((m) => m[1]);
+  const answers = [...user.matchAll(/<candidate_data>\n([\s\S]*?)\n<\/candidate_data>/g)].map((m) => m[1]);
+  const quote = (answers.find((a) => a.length >= 12) ?? "").slice(0, 30);
+  return JSON.stringify({
+    criteria: rubric.map((criterion) => ({ criterion, score: quote ? 3 : 0, evidence: quote ? [quote] : [], rationale: "test" })),
+    strengths: ["Clear"],
+    gaps: ["Depth"],
+    flags: [],
+  });
+}
+
+const DEFAULTS: Record<CallKind, Reply> = {
+  probe: JSON.stringify({ complete: true, missing: null, angle: null }),
+  interviewer: JSON.stringify({ action: "follow_up", message: "How would you handle that case?" }),
+  scorer: validScorerReply,
+  resume: JSON.stringify({ claims: [{ claim: "Built a fake orders API", project: "Orders Demo" }] }),
+};
+
+/** Scripted LLM. Queue replies per call kind; when a queue is empty the default reply is used. */
+export class FakeLlm implements LlmClient {
+  readonly calls: { kind: CallKind; req: ChatRequest }[] = [];
+  private readonly queues: Record<CallKind, Reply[]> = { probe: [], interviewer: [], scorer: [], resume: [] };
+
+  queue(kind: CallKind, ...replies: Reply[]): this {
+    this.queues[kind].push(...replies);
+    return this;
+  }
+
+  count(kind: CallKind): number {
+    return this.calls.filter((c) => c.kind === kind).length;
+  }
+
+  async chat(req: ChatRequest): Promise<ChatResponse> {
+    const kind = callKind(req);
+    this.calls.push({ kind, req: structuredClone({ ...req, signal: undefined }) });
+    const next = this.queues[kind].shift() ?? DEFAULTS[kind];
+    if (next instanceof Error) throw next;
+    const text = typeof next === "function" ? next(req) : next;
+    return { text, usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 } };
+  }
+}
+
+export const USER_A = "00000000-0000-4000-8000-00000000000a";
+export const USER_B = "00000000-0000-4000-8000-00000000000b";
+
+let idCounter = 0;
+export function makeDeps(llm = new FakeLlm()) {
+  const repo = new MemoryInterviewRepo();
+  let clock = Date.UTC(2026, 11, 1, 10, 0, 0);
+  const logs: string[] = [];
+  const deps: ServiceDeps = {
+    repo,
+    llm: () => ({ client: llm, chatModel: "chat-model", scoreModel: "score-model" }),
+    now: () => new Date((clock += 1000)),
+    newId: () => `11111111-1111-4111-8111-${String(++idCounter).padStart(12, "0")}`,
+    log: (m) => logs.push(m),
+  };
+  return { deps, repo, llm, logs, advance: (ms: number) => (clock += ms) };
+}
+
+let keyCounter = 0;
+export const newKey = () => `key-${++keyCounter}-abcdefgh`;
+
+export const LONG_ANSWER =
+  "I would add a GET endpoint with cursor pagination, validate the limit, return a next cursor and keep ordering stable by id.";
+
+/** Every key in a JSON value, recursively. */
+export function allKeys(value: unknown, out = new Set<string>()): Set<string> {
+  if (Array.isArray(value)) value.forEach((v) => allKeys(v, out));
+  else if (value && typeof value === "object") {
+    for (const [k, v] of Object.entries(value)) {
+      out.add(k);
+      allKeys(v, out);
+    }
+  }
+  return out;
+}

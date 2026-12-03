@@ -26,6 +26,7 @@ export {
   getTrack,
   listTracks,
   getQuestions,
+  getQuestionById,
   pickQuestions,
   fillResumeTemplate,
   TrackFileSchema,
@@ -35,7 +36,15 @@ export {
   type ResumeValues,
 } from "./bank";
 
-export { nextTurn, type NextTurnInput, type NextTurnResult } from "./interviewer";
+export { nextTurn, quotesCandidate, BANNED_INTERVIEWER_WORDS, type NextTurnInput, type NextTurnResult } from "./interviewer";
+export { planProbe, ProbePlanSchema, PROBE_PHRASE_CHARS, type ProbePlan, type PlanProbeInput, type PlanProbeResult } from "./probe";
+export {
+  extractResumeClaims,
+  MAX_RESUME_CLAIMS,
+  type ResumeClaim,
+  type ExtractResumeClaimsInput,
+  type ExtractResumeClaimsResult,
+} from "./resume";
 export { scoreQuestion, type ScoreQuestionInput, type ScoreQuestionResult } from "./scorer";
 export {
   applyOverrides,

@@ -10,7 +10,7 @@ const base = { model: "chat-model", track, level: question.level, question };
 
 describe("interviewer prompt isolation", () => {
   it("built prompt contains no rubric, key points or follow-up bank", () => {
-    for (const mode of ["intro", "ask", "followUpOrClose", "close"] as const) {
+    for (const mode of ["intro", "ask", "followUpOrClose", "followUp", "close"] as const) {
       const msgs = buildInterviewerMessages({
         track,
         level: "junior",
@@ -58,7 +58,7 @@ describe("nextTurn", () => {
       transcript: turns(["interviewer", "Q"], ["candidate", "a"], ["interviewer", "F1"], ["candidate", "b"], ["interviewer", "F2"], ["candidate", "c"]),
     });
     expect(r2).toMatchObject({ action: "close", done: true, followUpsLeft: 0 });
-    expect(llm2.calls[0].messages[1].content).toMatch(/No follow-ups remain/);
+    expect(llm2.calls[0].messages[1].content).toMatch(/Acknowledge briefly and neutrally/);
   });
 
   it("refuses to run while waiting for the candidate", async () => {

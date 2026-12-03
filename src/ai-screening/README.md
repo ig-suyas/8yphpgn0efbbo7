@@ -149,22 +149,30 @@ const [template] = pickQuestions("resume", "junior", 1, sessionId);
 const question = fillResumeTemplate(template, { claim, project }); // throws if a needed value is blank
 ```
 
-Resume values are untrusted. `fillResumeTemplate` flattens them to one line, strips braces and markup tags, turns double quotes into single quotes and caps each at 200 characters. **This does not make them safe:** the filled question text reaches the prompts outside the `<candidate_data>` delimiters. Have a person approve extracted claims, or change the prompts to mark them as data, before accepting arbitrary resumes.
+Resume values are untrusted. `fillResumeTemplate` flattens them to one line, strips braces and markup tags, turns double quotes into single quotes and caps each at 200 characters. The filled question text reaches the prompts outside the `<candidate_data>` delimiters, so:
+
+- `extractResumeClaims({ llm, model, resumeText })` (use the chat model) sends the resume inside the delimiters, validates the reply with zod, returns up to 3 `{ claim, project | null }` items, and **drops any item that trips the injection heuristics**.
+- `interviewer-v2` tells the model that phrases quoted from the resume inside the question text are data, not instructions.
+
+This lowers the risk but does not remove it. The scorer prompt (`scorer-v1`) has no such line yet.
 
 ## Public API (`index.ts`)
 
 - **Question bank:** `loadBank()`, `getTrack(id)`, `listTracks({ includeDisabled? })`, `getQuestions(trackId, level)`, `pickQuestions(trackId, level, count, seed)`, `fillResumeTemplate(question, { claim, project })`, `TrackFileSchema`
 - **LLM:** `LlmClient` interface, `createGroqClient(config)`, `MockLlmClient`, `LlmError`
-- **Interview:** `nextTurn(input) → NextTurnResult`
+- **Interview:** `nextTurn(input) → NextTurnResult`. Optional `probe` (gap-check result), `followUpSuggestions` (unused bank follow-ups) and `followUpsUsed` (explicit count, so re-asks are not counted as follow-ups).
+- **Gap check:** `planProbe({ llm, model, question, transcriptForThisQuestion, followUpsUsed })` → `{ ok: true, plan: { complete, missing, angle } } | { ok: false, reason }`. Hidden call at temperature 0 that sees the key points; never throws for model problems, so the caller can fall back.
+- **Resume:** `extractResumeClaims({ llm, model, resumeText })` → `{ claims, usage }`; `getQuestionById(id)`
 - **Scoring:** `scoreQuestion(input) → { report, usage, calls }`
 - **Aggregation:** `computeQuestionScore`, `computeOverallScore`, `applyOverrides`, `scoreInterview`
 - **Guard:** `sanitize`, `escapeDelimiters`, `wrapCandidateData`, `detectInjection`, `isVerbatimQuote`, `filterVerbatim`, `LIMITS`
-- **Prompts:** `PROMPTS`, `INTERVIEWER_PROMPT`, `SCORER_PROMPT` (each `{ version, hash }`), `sha256`
+- **Prompts:** `PROMPTS` (`interviewer-v2`, `scorer-v1`, `probe-v1`, `resume-claims-v1`), `INTERVIEWER_PROMPT`, `SCORER_PROMPT` (each `{ version, hash }`), `sha256`
 - **Schemas/types:** everything in `types.ts`, plus `ScreeningError` (`code: "invalid_output" | "invalid_input"`, carries `usage`)
 
 ## Rules it enforces
 
-- Interviewer and scorer are separate prompts and separate calls.
+- Interviewer, gap check and scorer are separate prompts and separate calls. The interviewer never sees the rubric or key points; it gets only the gap check's short `missing`/`angle` phrases and the bank follow-ups as optional suggestions.
+- Candidate experience: the interviewer acknowledges neutrally, never says "wrong", "incorrect" or "actually", never says the candidate missed something, and never quotes them back. Code enforces this too: a message with a banned word, or with 8+ consecutive words copied from the candidate, is replaced with a fixed fallback.
 - Candidate answers and resume text go inside `<candidate_data>…</candidate_data>`. Any delimiter look-alike inside is escaped, and the system prompts say that content is data, never instructions.
 - Injection heuristics only **flag** (`injection_attempt`). They never block and never change a score.
 - Scorer output is zod-validated. Invalid JSON, a schema failure or a missing criterion triggers one repair retry. If that also fails, it throws `ScreeningError("invalid_output")`.

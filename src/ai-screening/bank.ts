@@ -143,6 +143,12 @@ export function getQuestions(trackId: string, level: Level): Question[] {
   return structuredClone(defaultBank().questions.filter((q) => q.trackId === trackId && q.level === level));
 }
 
+/** One question by id (a copy), or undefined. Resume templates come back unfilled. */
+export function getQuestionById(id: string): Question | undefined {
+  const question = defaultBank().questions.find((q) => q.id === id);
+  return question && structuredClone(question);
+}
+
 /**
  * Up to `count` questions in a pseudo-random order that depends only on `seed` and the question ids,
  * so the same seed always gives the same pick. Returns fewer when the level has fewer questions.
