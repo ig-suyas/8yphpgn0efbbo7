@@ -1,0 +1,99 @@
+@import "tailwindcss";
+
+/* Workforce design tokens. Single source of truth for color, type, space, radius, shadow, motion. */
+:root {
+  /* Palette */
+  --paper: #f6f3ee;
+  --ink: #10231c;
+  --coral: #ff6b4a;
+  --sage: #dce5dc;
+  --stone: #8a948c;
+  --line: #e3ded5;
+
+  /* Motion: one shared easing curve (mirrored in src/lib/motion.ts) */
+  --ease-brand: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-fast: 160ms;
+  --duration-base: 280ms;
+  --duration-slow: 560ms;
+}
+
+@theme inline {
+  /* Colors -> bg-paper, text-ink, border-line, ... */
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-coral: var(--coral);
+  --color-sage: var(--sage);
+  --color-stone: var(--stone);
+  --color-line: var(--line);
+
+  /* Fonts -> font-display, font-sans */
+  --font-display: var(--font-fraunces), Georgia, serif;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+
+  /* Easing -> ease-brand */
+  --ease-brand: var(--ease-brand);
+}
+
+@theme {
+  /* Type scale (1.25 ratio, fluid at the top end) */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.1rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.35rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.6rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.8rem;
+  --text-xl: 1.563rem;
+  --text-xl--line-height: 2.1rem;
+  --text-2xl: 1.953rem;
+  --text-2xl--line-height: 2.4rem;
+  --text-3xl: 2.441rem;
+  --text-3xl--line-height: 2.8rem;
+  --text-4xl: clamp(2.441rem, 1.8rem + 2.6vw, 3.815rem);
+  --text-4xl--line-height: 1.05;
+  --text-5xl: clamp(3.052rem, 2rem + 4.4vw, 5.96rem);
+  --text-5xl--line-height: 1;
+
+  /* Spacing: 4px base unit (p-1 = 4px, p-2 = 8px, ...) */
+  --spacing: 0.25rem;
+
+  /* Radius */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-pill: 999px;
+
+  /* Shadows: warm, low, tinted with ink rather than pure black */
+  --shadow-sm: 0 1px 2px rgb(16 35 28 / 0.06);
+  --shadow-md: 0 2px 6px rgb(16 35 28 / 0.06), 0 8px 24px rgb(16 35 28 / 0.06);
+  --shadow-lg: 0 4px 12px rgb(16 35 28 / 0.08), 0 24px 48px rgb(16 35 28 / 0.1);
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+}
+
+::selection {
+  background: var(--coral);
+  color: var(--paper);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
