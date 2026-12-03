@@ -4,7 +4,7 @@
 import { useState, type FormEvent } from "react";
 import type { CandidateTurn } from "@/components/api";
 import { FIXTURE_FOLLOW_UP, FIXTURE_QUESTION } from "./fixtures";
-import type { InterviewerState } from "./interviewer-stage";
+import type { InterviewerState } from "./stage-types";
 import { InterviewRoomView, type RoomNotice, type RoomPhase } from "./room-view";
 import { StartView, type LevelId, type TrackOption } from "./start-view";
 
@@ -14,6 +14,7 @@ export function RoomPreview({
   notice = null,
   text: initialText = "",
   stageOverride,
+  stageAvatar,
   frozen = false,
 }: {
   turn: CandidateTurn;
@@ -21,6 +22,7 @@ export function RoomPreview({
   notice?: RoomNotice;
   text?: string;
   stageOverride?: InterviewerState;
+  stageAvatar?: boolean;
   /** Keep the given phase (for screenshots of the in-between states). */
   frozen?: boolean;
 }) {
@@ -35,6 +37,7 @@ export function RoomPreview({
       text={text}
       notice={notice}
       stageOverride={stageOverride}
+      stageAvatar={stageAvatar}
       onTextChange={setText}
       onSubmit={() => {
         if (frozen) return;

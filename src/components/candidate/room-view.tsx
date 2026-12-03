@@ -26,6 +26,8 @@ export interface RoomViewProps {
   onSubmit: () => void;
   /** Forces the stage state (dev preview only). */
   stageOverride?: InterviewerState;
+  /** Forces the 3D avatar on or off regardless of the flag (dev preview only). */
+  stageAvatar?: boolean;
 }
 
 /** Same as the API's text limit; near it we show a soft hint, never a red counter. */
@@ -101,7 +103,7 @@ function ThinkingDots() {
   );
 }
 
-export function InterviewRoomView({ phase, message, progress, text, notice, onTextChange, onPaste, onSubmit, stageOverride }: RoomViewProps) {
+export function InterviewRoomView({ phase, message, progress, text, notice, onTextChange, onPaste, onSubmit, stageOverride, stageAvatar }: RoomViewProps) {
   const busy = phase === "sending" || phase === "received";
   const ready = phase === "ready";
   const [focused, setFocused] = useState(false);
@@ -158,7 +160,7 @@ export function InterviewRoomView({ phase, message, progress, text, notice, onTe
     <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[5fr_7fr]">
       {/* Desktop stage. */}
       <aside aria-label="Interviewer" className="hidden flex-col items-center justify-center gap-8 border-r border-line px-10 lg:flex">
-        <InterviewerStage state={stage} size="lg" className="w-[min(24rem,32vw)]" />
+        <InterviewerStage state={stage} speechText={message} avatar={stageAvatar} size="lg" className="w-[min(24rem,32vw)]" />
         <div className="text-center">
           <p className="font-display text-lg text-ink">Your interviewer</p>
           <p className="mt-1 text-sm text-ink-soft">An AI · {STAGE_LABEL[stage].toLowerCase()}</p>
@@ -167,7 +169,7 @@ export function InterviewRoomView({ phase, message, progress, text, notice, onTe
 
       {/* Mobile: compact orb + progress. */}
       <div className="flex shrink-0 items-center gap-3 border-b border-line px-6 py-3 lg:hidden">
-        <InterviewerStage state={stage} size="sm" className="w-14" />
+        <InterviewerStage state={stage} speechText={message} avatar={stageAvatar} size="sm" className="w-14" />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-ink">AI interviewer</p>
           <p className="text-xs text-ink-soft">{STAGE_LABEL[stage]}</p>

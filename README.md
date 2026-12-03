@@ -22,6 +22,7 @@ npm run dev
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Google OAuth client (Web application). Redirect URI: `http://localhost:3000/api/auth/callback/google` |
 | `ADMIN_EMAILS` | Comma-separated, lowercase admin emails |
 | `ACCESS_CODE` | Not used yet (phase 9) |
+| `NEXT_PUBLIC_INTERVIEWER_AVATAR` | `on` shows the 3D interviewer avatar in the interview room; `off` or unset keeps the orb (the default). Read at build time. |
 
 ## Database
 
@@ -106,6 +107,7 @@ Integrity signals (admin-only, advisory): per answer the page records time to an
 - `npm run db:explain` – EXPLAIN for the dashboard queries
 - `npm run qa:admin` – Playwright screenshots of the admin preview at 1440/1024/768/390 px into `.qa/admin/` plus DOM checks (needs `npm run dev`; set `PW_EXECUTABLE` if Playwright's own Chromium is not installed)
 - `npm run qa:candidate` – the same for the candidate pages via `/dev/candidate-preview` into `.qa/candidate/`, plus room checks (no history or score words, the answer button locks, Ctrl+Enter sends), the account menu and a reduced-motion pass
+- `npm run qa:avatar` – the 3D interviewer avatar via `/dev/candidate-preview?view=avatar&pose=...&freeze=1`: every pose (states, mouth levels, gestures, expressions, blink, reduced motion, config variants) at 1440/768/390 px into `.qa/avatar/` with one contact sheet per width, plus the room with `?avatar=on` and the DOM checks. Uses SwiftShader software GL, so it runs headless
 - `npm run test:live` – one live scorer call to the LLM with fake data (reads `.env.local`, prints no secrets)
 - `npm run db:generate` / `db:migrate` / `db:check` – see Database
 - `node scripts/check-llm.mjs` – checks the configured LLM models are reachable (prints no secrets)
@@ -154,3 +156,9 @@ Use a fake identity and fake answers. Try it once on a laptop and once on a phon
 ## Design tokens
 
 Defined in `src/app/globals.css` (colors, type scale, spacing, radius, shadows, easing) and mirrored for motion in `src/lib/motion.ts`.
+
+## Interviewer avatar (optional, phase 7)
+
+The interview room's stage can show a stylized 3D interviewer built in code with three.js (`src/components/avatar/`), behind `NEXT_PUBLIC_INTERVIEWER_AVATAR=on`. three.js is loaded lazily and only on the interview page (and the dev preview); without WebGL, or if the avatar fails, the stage falls back to the orb. Change her look in `src/components/avatar/config.ts` (`DEFAULT_AVATAR`).
+
+A model file placed at `public/avatar/avatar.glb` (or `avatar.vrm`) is used instead when the app is built, if it has a mouth morph target. **Record the license and source of any file placed there** before committing it; no such file is in the repo.

@@ -198,3 +198,9 @@ html {
     scroll-behavior: auto;
   }
 }
+
+/* Interviewer avatar stage: the bust fades into the page well above the stomach. */
+.avatar-fade {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 68%, transparent 96%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 68%, transparent 96%);
+}

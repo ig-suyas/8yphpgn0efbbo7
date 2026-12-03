@@ -3,6 +3,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AccountMenu } from "@/components/admin/admin-header";
+import { findLabPose } from "@/components/avatar/lab-poses";
+import { AvatarLab } from "@/components/candidate/avatar-lab";
 import { secondaryCta, SiteFooter, SiteHeader, SignInLink } from "@/components/candidate/chrome";
 import { EndScreen } from "@/components/candidate/end-screen";
 import { FIXTURE_CANDIDATE, FIXTURE_DRAFT, FIXTURE_FOLLOW_UP, FIXTURE_INTRO, FIXTURE_QUESTION } from "@/components/candidate/fixtures";
@@ -18,7 +20,7 @@ import { startTracks } from "@/app/start/tracks";
 export const instant = false;
 export const metadata: Metadata = { title: "Candidate preview" };
 
-const VIEWS = ["landing", "signin", "start", "resume", "intro", "room", "followup", "thinking", "retry", "trouble", "loading", "ended", "done", "notfound", "error"] as const;
+const VIEWS = ["landing", "signin", "start", "resume", "intro", "room", "followup", "thinking", "retry", "trouble", "loading", "ended", "done", "notfound", "error", "avatar"] as const;
 type View = (typeof VIEWS)[number];
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -51,6 +53,11 @@ export default async function CandidatePreviewPage({ searchParams }: { searchPar
   if (process.env.NODE_ENV === "production") notFound();
   const sp = await searchParams;
   const view: View = VIEWS.includes(sp.view as View) ? (sp.view as View) : "landing";
+  // Room views: ?avatar=on|off forces the 3D avatar regardless of the flag; ?stage=<state> pins the state.
+  const avatar = sp.avatar === "on" ? true : sp.avatar === "off" ? false : undefined;
+  const STATES = ["idle", "listening", "thinking", "speaking"] as const;
+  const stage = STATES.find((s) => s === sp.stage);
+  const room = { stageAvatar: avatar, stageOverride: stage };
 
   let body: React.ReactNode;
   switch (view) {
@@ -77,25 +84,25 @@ export default async function CandidatePreviewPage({ searchParams }: { searchPar
       );
       break;
     case "intro":
-      body = <Room><RoomPreview turn={FIXTURE_INTRO} /></Room>;
+      body = <Room><RoomPreview {...room} turn={FIXTURE_INTRO} /></Room>;
       break;
     case "room":
-      body = <Room><RoomPreview turn={FIXTURE_QUESTION} text={FIXTURE_DRAFT} /></Room>;
+      body = <Room><RoomPreview {...room} turn={FIXTURE_QUESTION} text={FIXTURE_DRAFT} /></Room>;
       break;
     case "followup":
-      body = <Room><RoomPreview turn={FIXTURE_FOLLOW_UP} /></Room>;
+      body = <Room><RoomPreview {...room} turn={FIXTURE_FOLLOW_UP} /></Room>;
       break;
     case "thinking":
-      body = <Room><RoomPreview turn={FIXTURE_QUESTION} phase="sending" frozen /></Room>;
+      body = <Room><RoomPreview {...room} turn={FIXTURE_QUESTION} phase="sending" frozen /></Room>;
       break;
     case "retry":
-      body = <Room><RoomPreview turn={FIXTURE_QUESTION} phase="sending" notice="retrying" frozen /></Room>;
+      body = <Room><RoomPreview {...room} turn={FIXTURE_QUESTION} phase="sending" notice="retrying" frozen /></Room>;
       break;
     case "trouble":
-      body = <Room><RoomPreview turn={FIXTURE_QUESTION} notice="failed" text={FIXTURE_DRAFT} /></Room>;
+      body = <Room><RoomPreview {...room} turn={FIXTURE_QUESTION} notice="failed" text={FIXTURE_DRAFT} /></Room>;
       break;
     case "loading":
-      body = <Room><RoomPreview turn={{ ...FIXTURE_QUESTION, message: "" }} phase="loading" frozen /></Room>;
+      body = <Room><RoomPreview {...room} turn={{ ...FIXTURE_QUESTION, message: "" }} phase="loading" frozen /></Room>;
       break;
     case "ended":
       body = <Room><EndScreen kind="ended" /></Room>;
@@ -109,6 +116,13 @@ export default async function CandidatePreviewPage({ searchParams }: { searchPar
       break;
     case "notfound":
       body = <Page signedIn={false}><NotFoundState /></Page>;
+      break;
+    case "avatar":
+      body = (
+        <Page signedIn={false} footer={false}>
+          <AvatarLab pose={findLabPose(typeof sp.pose === "string" ? sp.pose : undefined)} freeze={sp.freeze === "1"} />
+        </Page>
+      );
       break;
     case "error":
       body = <Page signedIn={false}><ErrorState /></Page>;

@@ -17,7 +17,8 @@
     "test:db": "vitest run --config vitest.db.config.mts",
     "db:explain": "node scripts/explain-admin.mjs",
     "qa:admin": "node scripts/admin-visual-qa.mjs",
-    "qa:candidate": "node scripts/candidate-visual-qa.mjs"
+    "qa:candidate": "node scripts/candidate-visual-qa.mjs",
+    "qa:avatar": "node scripts/avatar-visual-qa.mjs"
   },
   "dependencies": {
     "drizzle-orm": "0.45.4",
@@ -28,6 +29,7 @@
     "postgres": "3.4.9",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "three": "0.186.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -35,6 +37,7 @@
     "@types/node": "^24.19.4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/three": "0.186.0",
     "drizzle-kit": "0.31.11",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",

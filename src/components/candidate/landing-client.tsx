@@ -6,7 +6,8 @@ import { useEffect, useState } from "react";
 import { api, type CandidateTurn } from "@/components/api";
 import { easeBrand } from "@/lib/motion";
 import { Arrow, primaryCta } from "./chrome";
-import { InterviewerStage, type InterviewerState } from "./interviewer-stage";
+import { InterviewerOrb } from "./interviewer-orb";
+import type { InterviewerState } from "./stage-types";
 import { useStillMotion } from "./motion";
 
 const CYCLE: { state: InterviewerState; label: string }[] = [
@@ -28,7 +29,7 @@ export function StageDemo() {
   const step = reduce ? CYCLE[3] : CYCLE[i];
   return (
     <figure className="flex flex-col items-center">
-      <InterviewerStage state={step.state} size="lg" className="w-[min(22rem,78vw)] lg:w-[26rem]" />
+      <InterviewerOrb state={step.state} size="lg" className="w-[min(22rem,78vw)] lg:w-[26rem]" />
       <figcaption aria-hidden className="mt-6 flex h-6 items-center gap-3 text-sm text-ink-soft">
         <span className="flex gap-1.5">
           {CYCLE.map((c, n) => (
