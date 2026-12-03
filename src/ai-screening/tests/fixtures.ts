@@ -41,3 +41,18 @@ export function scorerJson(
     flags,
   });
 }
+
+/** One valid planQuestions item (as the model returns it). */
+export function genQuestion(n: number, over: Record<string, unknown> = {}) {
+  return {
+    text: `In your fake parcel tracker, how would you handle scenario number ${n} when two updates arrive at once?`,
+    rubric: [
+      { criterion: "Reasoning", description: "Explains the trade-off", weight: 2 },
+      { criterion: "Design", description: "Proposes a concrete design", weight: 2 },
+      { criterion: "Failure handling", description: "Covers what goes wrong", weight: 1 },
+    ],
+    keyPoints: ["point one", "point two", "point three", "point four"],
+    followUps: ["What would you log?", "How would you test it?"],
+    ...over,
+  };
+}

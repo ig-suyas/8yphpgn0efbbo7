@@ -6,7 +6,12 @@ import { callValidated, validateWith } from "./json";
 import { ScreeningError, ZERO_USAGE, type Question, type TranscriptTurn, type Usage } from "./types";
 
 /** What the hidden gap check returns. Never shown to the candidate. */
+export const PROBE_INTENTS = ["answer", "question", "dont_know"] as const;
+export type ProbeIntent = (typeof PROBE_INTENTS)[number];
+
 export const ProbePlanSchema = z.object({
+  /** What the latest candidate message is: an answer, a question back, or "I don't know". */
+  intent: z.enum(PROBE_INTENTS).default("answer"),
   complete: z.boolean(),
   missing: z.string().max(300).nullable().default(null),
   angle: z.string().max(300).nullable().default(null),
@@ -73,8 +78,8 @@ export async function planProbe(input: PlanProbeInput): Promise<PlanProbeResult>
 }
 
 function normalizePlan(plan: ProbePlan): ProbePlan {
-  if (plan.complete) return { complete: true, missing: null, angle: null };
-  return { complete: false, missing: cleanPhrase(plan.missing), angle: cleanPhrase(plan.angle) };
+  if (plan.complete) return { intent: plan.intent, complete: true, missing: null, angle: null };
+  return { intent: plan.intent, complete: false, missing: cleanPhrase(plan.missing), angle: cleanPhrase(plan.angle) };
 }
 
 function cleanPhrase(value: string | null): string | null {

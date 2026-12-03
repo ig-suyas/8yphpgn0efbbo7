@@ -37,6 +37,27 @@ try {
       console.log(`OK   table ${t} (rls on, 0 policies)`);
     }
   }
+
+  // Phase 4b (migration 0001) columns.
+  const COLUMNS = [
+    ["interviews", "stage"],
+    ["interviews", "candidate_profile"],
+    ["interviews", "generated_questions"],
+    ["interviews", "memory_notes"],
+    ["turns", "signals"],
+    ["turns", "integrity"],
+  ];
+  const cols = await sql`
+    select table_name, column_name from information_schema.columns
+    where table_schema = 'public' and table_name in ('interviews', 'turns')`;
+  const have = new Set(cols.map((c) => `${c.table_name}.${c.column_name}`));
+  const missing = COLUMNS.filter(([t, c]) => !have.has(`${t}.${c}`));
+  if (missing.length) {
+    console.log(`FAIL columns: ${missing.length} phase 4b column(s) missing (run npm run db:migrate)`);
+    failed = true;
+  } else {
+    console.log("OK   phase 4b columns present");
+  }
 } catch (e) {
   console.log(`FAIL connection code=${e?.code ?? "unknown"}`);
   failed = true;

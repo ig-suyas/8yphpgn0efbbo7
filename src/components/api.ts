@@ -2,10 +2,22 @@
 
 export interface CandidateTurn {
   interviewId: string;
-  status: "in_progress" | "paused" | "completed" | "abandoned";
+  status: "in_progress" | "completed" | "abandoned";
   message: string;
+  /** current is 0 during the intro. */
   progress: { current: number; total: number };
   done: boolean;
+}
+
+/** Advisory integrity data sent with each answer (mirrors RawSignalsSchema in src/lib/integrity.ts). */
+export interface AnswerSignals {
+  answerMs: number;
+  focusLostCount: number;
+  focusLostMs: number;
+  focusEvents: { kind: "hidden" | "blur"; at: number; ms: number }[];
+  pasteCount: number;
+  pastedChars: number;
+  typedChars: number;
 }
 
 export interface Problem {

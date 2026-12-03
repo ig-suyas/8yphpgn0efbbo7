@@ -2,13 +2,20 @@
 // Fake data only.
 import type { ChatRequest, ChatResponse, LlmClient } from "@/ai-screening";
 import { MemoryInterviewRepo } from "@/server/interview/memory-repo";
-import type { ServiceDeps } from "@/server/interview/service";
+import { startInterview, submitAnswer, type ServiceDeps } from "@/server/interview/service";
+import type { CandidateTurn } from "@/server/interview/public";
+import { genQuestion } from "@/ai-screening/tests/fixtures";
 
-export type CallKind = "probe" | "interviewer" | "scorer" | "resume";
+export type CallKind = "probe" | "interviewer" | "scorer" | "resume" | "profile" | "plan" | "memory";
+export const CALL_KINDS: CallKind[] = ["probe", "interviewer", "scorer", "resume", "profile", "plan", "memory"];
 type Reply = string | Error | ((req: ChatRequest) => string);
 
 export function callKind(req: ChatRequest): CallKind {
   const system = req.messages[0]?.content ?? "";
+  // Specific prompts first: several hidden prompts share the "Your output is private" wording.
+  if (system.includes("write a short private profile")) return "profile";
+  if (system.includes("You write tailored questions")) return "plan";
+  if (system.includes("short private memory note")) return "memory";
   if (system.includes("Your output is private")) return "probe";
   if (system.includes("AI interviewer")) return "interviewer";
   if (system.includes("interview scorer")) return "scorer";
@@ -30,17 +37,30 @@ export function validScorerReply(req: ChatRequest): string {
   });
 }
 
+export const PROFILE_REPLY = {
+  stack: ["FakeScript", "FakeDB"],
+  yearsExperience: 2,
+  projects: ["a fake parcel tracking app"],
+  summary: "Builds fake demo apps with FakeScript and FakeDB.",
+};
+
+/** Valid planQuestions output with `n` tailored questions. */
+export const planReply = (n = 4) => JSON.stringify({ questions: Array.from({ length: n }, (_, i) => genQuestion(i + 1)) });
+
 const DEFAULTS: Record<CallKind, Reply> = {
-  probe: JSON.stringify({ complete: true, missing: null, angle: null }),
+  probe: JSON.stringify({ intent: "answer", complete: true, missing: null, angle: null }),
   interviewer: JSON.stringify({ action: "follow_up", message: "How would you handle that case?" }),
   scorer: validScorerReply,
   resume: JSON.stringify({ claims: [{ claim: "Built a fake orders API", project: "Orders Demo" }] }),
+  profile: JSON.stringify(PROFILE_REPLY),
+  plan: () => planReply(4),
+  memory: JSON.stringify({ note: "Talked about a fake design and its trade-offs." }),
 };
 
 /** Scripted LLM. Queue replies per call kind; when a queue is empty the default reply is used. */
 export class FakeLlm implements LlmClient {
   readonly calls: { kind: CallKind; req: ChatRequest }[] = [];
-  private readonly queues: Record<CallKind, Reply[]> = { probe: [], interviewer: [], scorer: [], resume: [] };
+  private readonly queues = Object.fromEntries(CALL_KINDS.map((k) => [k, [] as Reply[]])) as Record<CallKind, Reply[]>;
 
   queue(kind: CallKind, ...replies: Reply[]): this {
     this.queues[kind].push(...replies);
@@ -76,8 +96,10 @@ export function makeDeps(llm = new FakeLlm()) {
     newId: () => `11111111-1111-4111-8111-${String(++idCounter).padStart(12, "0")}`,
     log: (m) => logs.push(m),
   };
-  return { deps, repo, llm, logs, advance: (ms: number) => (clock += ms) };
+  return { deps, repo, llm, logs, advance: (ms: number) => (clock += ms), clock: () => clock };
 }
+
+export type Harness = ReturnType<typeof makeDeps>;
 
 let keyCounter = 0;
 export const newKey = () => `key-${++keyCounter}-abcdefgh`;
@@ -95,4 +117,20 @@ export function allKeys(value: unknown, out = new Set<string>()): Set<string> {
     }
   }
   return out;
+}
+
+/** A detailed intro answer (long enough that no intro follow-up is asked). Fake data only. */
+export const INTRO_ANSWER =
+  "I mainly work with FakeScript on the back end and FakeDB for storage. Recently I built a fake parcel tracking app with a small API, a job queue for status updates and a simple dashboard.";
+
+/** Start an interview and answer the intro, so the interview is at the first core question. */
+export async function startCore(
+  deps: ServiceDeps,
+  user = USER_A,
+  trackId = "backend",
+  extra: { resumeText?: string; level?: "intern" | "junior" | "mid" | "senior" } = {},
+): Promise<{ intro: CandidateTurn; first: CandidateTurn; interviewId: string }> {
+  const intro = await startInterview(deps, user, { trackId, level: extra.level ?? "junior", ...(extra.resumeText ? { resumeText: extra.resumeText } : {}) });
+  const first = await submitAnswer(deps, user, intro.interviewId, { idempotencyKey: newKey(), text: INTRO_ANSWER });
+  return { intro, first, interviewId: intro.interviewId };
 }

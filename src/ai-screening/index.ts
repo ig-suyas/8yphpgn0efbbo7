@@ -36,8 +36,47 @@ export {
   type ResumeValues,
 } from "./bank";
 
-export { nextTurn, quotesCandidate, BANNED_INTERVIEWER_WORDS, type NextTurnInput, type NextTurnResult } from "./interviewer";
-export { planProbe, ProbePlanSchema, PROBE_PHRASE_CHARS, type ProbePlan, type PlanProbeInput, type PlanProbeResult } from "./probe";
+export {
+  nextTurn,
+  quotesCandidate,
+  BANNED_INTERVIEWER_WORDS,
+  CLARIFY_FALLBACK,
+  MAX_MESSAGE_WORDS,
+  type NextTurnInput,
+  type NextTurnResult,
+} from "./interviewer";
+export {
+  planProbe,
+  ProbePlanSchema,
+  PROBE_INTENTS,
+  PROBE_PHRASE_CHARS,
+  type ProbeIntent,
+  type ProbePlan,
+  type PlanProbeInput,
+  type PlanProbeResult,
+} from "./probe";
+export {
+  extractProfile,
+  CandidateProfileSchema,
+  EMPTY_PROFILE,
+  PROFILE_SUMMARY_MAX_WORDS,
+  MAX_PROFILE_PROJECTS,
+  type CandidateProfile,
+  type ExtractProfileInput,
+  type ExtractProfileResult,
+} from "./profile";
+export {
+  planQuestions,
+  profileText,
+  generatedQuestionId,
+  isGeneratedQuestionId,
+  GeneratedQuestionSchema,
+  DELIVERY_CRITERION,
+  SENSITIVE_TOPIC,
+  type PlanQuestionsInput,
+  type PlanQuestionsResult,
+} from "./plan";
+export { writeMemoryNote, MEMORY_NOTE_CHARS, type WriteMemoryNoteInput, type WriteMemoryNoteResult } from "./memory";
 export {
   extractResumeClaims,
   MAX_RESUME_CLAIMS,

@@ -9,7 +9,9 @@ import {
   type NewTurn,
   type PendingReport,
   type ReportWrite,
+  type TurnIntegrityWrite,
   type TurnRecord,
+  type TurnSignalsRecord,
 } from "./repo";
 
 interface StoredReport extends ReportWrite {
@@ -20,11 +22,13 @@ export class MemoryInterviewRepo implements InterviewRepo {
   readonly interviews = new Map<string, InterviewRecord>();
   readonly turns: TurnRecord[] = [];
   readonly reports = new Map<string, StoredReport>();
+  /** turnId -> admin-only integrity data, kept apart from turns like the separate DB columns. */
+  readonly signals = new Map<string, TurnIntegrityWrite>();
   private seq = 0;
 
   async findActiveInterview(userId: string) {
     const found = [...this.interviews.values()].find(
-      (i) => i.userId === userId && (i.status === "in_progress" || i.status === "paused"),
+      (i) => i.userId === userId && i.status === "in_progress",
     );
     return found ? { ...found } : null;
   }
@@ -36,7 +40,15 @@ export class MemoryInterviewRepo implements InterviewRepo {
 
   async createInterview(interview: NewInterview, firstTurn: NewTurn, now: Date) {
     if (await this.findActiveInterview(interview.userId)) throw new ActiveInterviewExistsError();
-    const record: InterviewRecord = { ...interview, startedAt: now, finishedAt: null, lastActivityAt: now };
+    const record: InterviewRecord = {
+      ...interview,
+      candidateProfile: null,
+      generatedQuestions: null,
+      memoryNotes: {},
+      startedAt: now,
+      finishedAt: null,
+      lastActivityAt: now,
+    };
     this.interviews.set(record.id, record);
     this.pushTurn(firstTurn, now);
     return { ...record };
@@ -56,11 +68,12 @@ export class MemoryInterviewRepo implements InterviewRepo {
     return t ? { ...t } : null;
   }
 
-  async insertCandidateTurn(turn: NewTurn, now: Date) {
+  async insertCandidateTurn(turn: NewTurn, now: Date, integrity?: TurnIntegrityWrite) {
     if (turn.idempotencyKey && this.turns.some((t) => t.interviewId === turn.interviewId && t.idempotencyKey === turn.idempotencyKey)) {
       return null;
     }
     const record = this.pushTurn(turn, now);
+    if (integrity) this.signals.set(record.id, structuredClone(integrity));
     const i = this.interviews.get(turn.interviewId);
     if (i) i.lastActivityAt = now;
     return { ...record };
@@ -70,7 +83,12 @@ export class MemoryInterviewRepo implements InterviewRepo {
     const i = this.interviews.get(args.interviewId);
     if (!i) return null;
     const { expected } = args;
-    if (i.status !== expected.status || i.currentIndex !== expected.currentIndex || i.followupsUsed !== expected.followupsUsed) {
+    if (
+      i.status !== expected.status ||
+      i.stage !== expected.stage ||
+      i.currentIndex !== expected.currentIndex ||
+      i.followupsUsed !== expected.followupsUsed
+    ) {
       return null;
     }
     if (args.reply.replyToTurnId && this.turns.some((t) => t.replyToTurnId === args.reply.replyToTurnId)) return null;
@@ -83,8 +101,37 @@ export class MemoryInterviewRepo implements InterviewRepo {
     const i = this.interviews.get(id);
     if (!i || !from.includes(i.status)) return null;
     i.status = to;
-    i.lastActivityAt = now;
+    // Keep lastActivityAt as the real last activity; record when it ended.
+    if (to !== "in_progress") i.finishedAt = now;
     return { ...i };
+  }
+
+  async abandonIdle(cutoff: Date, now: Date) {
+    let n = 0;
+    for (const i of this.interviews.values()) {
+      if (i.status === "in_progress" && i.lastActivityAt.getTime() < cutoff.getTime()) {
+        i.status = "abandoned";
+        i.finishedAt = now;
+        n += 1;
+      }
+    }
+    return n;
+  }
+
+  async touch(id: string, now: Date) {
+    const i = this.interviews.get(id);
+    if (i?.status === "in_progress") i.lastActivityAt = now;
+  }
+
+  async setMemoryNote(interviewId: string, questionId: string, note: string) {
+    const i = this.interviews.get(interviewId);
+    if (i) i.memoryNotes = { ...i.memoryNotes, [questionId]: note };
+  }
+
+  async listTurnSignals(interviewId: string): Promise<TurnSignalsRecord[]> {
+    return this.turns
+      .filter((t) => t.interviewId === interviewId && this.signals.has(t.id))
+      .map((t) => ({ turnId: t.id, questionId: t.questionId, ...structuredClone(this.signals.get(t.id)!) }));
   }
 
   async upsertReport(report: ReportWrite, now: Date) {

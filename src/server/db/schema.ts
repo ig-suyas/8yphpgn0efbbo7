@@ -16,16 +16,20 @@ import {
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+import type { CandidateProfile, Question } from "@/ai-screening";
+import type { IntegritySignal, RawSignals } from "@/lib/integrity";
 
 const tz = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 
-export const INTERVIEW_STATUSES = ["in_progress", "paused", "completed", "abandoned"] as const;
+export const INTERVIEW_STATUSES = ["in_progress", "completed", "abandoned"] as const;
+export const INTERVIEW_STAGES = ["intro", "core"] as const;
 export const TURN_ROLES = ["interviewer", "candidate"] as const;
 export const TURN_KINDS = ["main", "followup", "clarification", "reask"] as const;
 export const REPORT_STATUSES = ["ok", "pending_retry", "failed"] as const;
 export const LEVELS = ["intern", "junior", "mid", "senior"] as const;
 
 export type InterviewStatus = (typeof INTERVIEW_STATUSES)[number];
+export type InterviewStage = (typeof INTERVIEW_STAGES)[number];
 export type TurnRole = (typeof TURN_ROLES)[number];
 export type TurnKind = (typeof TURN_KINDS)[number];
 export type ReportStatus = (typeof REPORT_STATUSES)[number];
@@ -77,10 +81,19 @@ export const interviews = pgTable(
     trackId: text("track_id").notNull(),
     level: text("level", { enum: LEVELS }).notNull(),
     status: text("status", { enum: INTERVIEW_STATUSES }).notNull().default("in_progress"),
+    /** intro (not scored) until the profile and core questions are planned, then core. */
+    stage: text("stage", { enum: INTERVIEW_STAGES }).notNull().default("intro"),
+    /** Core question ids in asking order (bank ids and gen-<interviewId>-<n>). Empty during the intro. */
     questionIds: jsonb("question_ids").$type<string[]>().notNull(),
     currentIndex: integer("current_index").notNull().default(0),
     followupsUsed: integer("followups_used").notNull().default(0),
     resumeClaims: jsonb("resume_claims").$type<ResumeClaimsData>(),
+    /** Hidden extractProfile output (from the intro answers). */
+    candidateProfile: jsonb("candidate_profile").$type<CandidateProfile>(),
+    /** Tailored questions from planQuestions, same schema as the bank. */
+    generatedQuestions: jsonb("generated_questions").$type<Question[]>(),
+    /** questionId -> 1 to 2 line hidden memory note written after the question finished. */
+    memoryNotes: jsonb("memory_notes").$type<Record<string, string>>().notNull().default({}),
     startedAt: tz("started_at").notNull().defaultNow(),
     finishedAt: tz("finished_at"),
     lastActivityAt: tz("last_activity_at").notNull().defaultNow(),
@@ -91,9 +104,12 @@ export const interviews = pgTable(
     // At most one active interview per user.
     uniqueIndex("interviews_one_active_per_user")
       .on(t.userId)
-      .where(sql`${t.status} in ('in_progress', 'paused')`),
+      .where(sql`${t.status} = 'in_progress'`),
+    index("interviews_status_activity_idx").on(t.status, t.lastActivityAt),
     check("interviews_level_check", sql`${t.level} in (${inList(LEVELS)})`),
     check("interviews_status_check", sql`${t.status} in (${inList(INTERVIEW_STATUSES)})`),
+    check("interviews_stage_check", sql`${t.stage} in (${inList(INTERVIEW_STAGES)})`),
+    check("interviews_memory_notes_object", sql`jsonb_typeof(${t.memoryNotes}) = 'object'`),
     check("interviews_current_index_check", sql`${t.currentIndex} >= 0`),
     check("interviews_followups_used_check", sql`${t.followupsUsed} >= 0`),
     check("interviews_question_ids_array", sql`jsonb_typeof(${t.questionIds}) = 'array'`),
@@ -118,6 +134,10 @@ export const turns = pgTable(
     idempotencyKey: text("idempotency_key"),
     /** On interviewer turns: the candidate turn this message replies to. */
     replyToTurnId: uuid("reply_to_turn_id").references((): AnyPgColumn => turns.id, { onDelete: "cascade" }),
+    /** Admin-only, advisory: raw client integrity data for a candidate answer (src/lib/integrity.ts). */
+    signals: jsonb("signals").$type<RawSignals>(),
+    /** Admin-only, advisory: derived integrity signals. Separate from score flags; never read by scoring. */
+    integrity: jsonb("integrity").$type<IntegritySignal[]>(),
     createdAt: tz("created_at").notNull().defaultNow(),
   },
   (t) => [
@@ -131,6 +151,7 @@ export const turns = pgTable(
       "turns_idempotency_key_check",
       sql`${t.idempotencyKey} is null or (${t.role} = 'candidate' and char_length(${t.idempotencyKey}) between 8 and 100)`,
     ),
+    check("turns_signals_candidate_only", sql`(${t.signals} is null and ${t.integrity} is null) or ${t.role} = 'candidate'`),
   ],
 ).enableRLS();
 

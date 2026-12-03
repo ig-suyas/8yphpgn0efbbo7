@@ -35,7 +35,7 @@ export const LIMITERS = {
   start: new RateLimiter(5, 60 * 60_000),
   /** Answers (each can call the LLM up to three times). */
   answer: new RateLimiter(30, 60_000),
-  /** Reads, pause and resume. */
+  /** Reads (GET current, also the keep-alive). */
   general: new RateLimiter(120, 60_000),
   /** Anonymous visit pings, per anon id, plus a global cap. */
   visit: new RateLimiter(60, 60_000),

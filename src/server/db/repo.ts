@@ -1,5 +1,5 @@
 // Drizzle implementation of the interview repository, plus user and visit writes. Server-side only.
-import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, lt, ne, sql } from "drizzle-orm";
 import type { Level } from "@/ai-screening";
 import {
   ActiveInterviewExistsError,
@@ -8,16 +8,34 @@ import {
   type NewInterview,
   type NewTurn,
   type ReportWrite,
+  type TurnIntegrityWrite,
   type TurnRecord,
+  type TurnSignalsRecord,
 } from "@/server/interview/repo";
 import { isUniqueViolation } from "@/server/http";
 import { getDb, type Db } from "./client";
 import { interviews, questionReports, turns, users, visits } from "./schema";
 
 type InterviewRow = typeof interviews.$inferSelect;
-type TurnRow = typeof turns.$inferSelect;
+const toInterview = (r: InterviewRow): InterviewRecord => ({ ...r, level: r.level as Level, memoryNotes: r.memoryNotes ?? {} });
 
-const toInterview = (r: InterviewRow): InterviewRecord => ({ ...r, level: r.level as Level });
+/**
+ * Columns the flow reads for a turn. The admin-only `signals` and `integrity` columns are
+ * deliberately left out, so they can never reach the interviewer or the scorer.
+ */
+const turnColumns = {
+  id: turns.id,
+  seq: turns.seq,
+  interviewId: turns.interviewId,
+  questionId: turns.questionId,
+  role: turns.role,
+  kind: turns.kind,
+  text: turns.text,
+  idempotencyKey: turns.idempotencyKey,
+  replyToTurnId: turns.replyToTurnId,
+  createdAt: turns.createdAt,
+};
+type TurnRow = { [K in keyof typeof turnColumns]: (typeof turns.$inferSelect)[K] };
 const toTurn = (r: TurnRow): TurnRecord => ({ ...r, seq: Number(r.seq) });
 
 export class DrizzleInterviewRepo implements InterviewRepo {
@@ -27,7 +45,7 @@ export class DrizzleInterviewRepo implements InterviewRepo {
     const [row] = await this.db
       .select()
       .from(interviews)
-      .where(and(eq(interviews.userId, userId), inArray(interviews.status, ["in_progress", "paused"])))
+      .where(and(eq(interviews.userId, userId), eq(interviews.status, "in_progress")))
       .limit(1);
     return row ? toInterview(row) : null;
   }
@@ -54,13 +72,13 @@ export class DrizzleInterviewRepo implements InterviewRepo {
   }
 
   async listTurns(interviewId: string) {
-    const rows = await this.db.select().from(turns).where(eq(turns.interviewId, interviewId)).orderBy(asc(turns.seq));
+    const rows = await this.db.select(turnColumns).from(turns).where(eq(turns.interviewId, interviewId)).orderBy(asc(turns.seq));
     return rows.map(toTurn);
   }
 
   async findTurnByKey(interviewId: string, key: string) {
     const [row] = await this.db
-      .select()
+      .select(turnColumns)
       .from(turns)
       .where(and(eq(turns.interviewId, interviewId), eq(turns.idempotencyKey, key)))
       .limit(1);
@@ -68,17 +86,17 @@ export class DrizzleInterviewRepo implements InterviewRepo {
   }
 
   async findReply(candidateTurnId: string) {
-    const [row] = await this.db.select().from(turns).where(eq(turns.replyToTurnId, candidateTurnId)).limit(1);
+    const [row] = await this.db.select(turnColumns).from(turns).where(eq(turns.replyToTurnId, candidateTurnId)).limit(1);
     return row ? toTurn(row) : null;
   }
 
-  async insertCandidateTurn(turn: NewTurn, now: Date) {
+  async insertCandidateTurn(turn: NewTurn, now: Date, integrity?: TurnIntegrityWrite) {
     return this.db.transaction(async (tx) => {
       const [row] = await tx
         .insert(turns)
-        .values({ ...turn, createdAt: now })
+        .values({ ...turn, signals: integrity?.signals ?? null, integrity: integrity?.integrity ?? null, createdAt: now })
         .onConflictDoNothing({ target: [turns.interviewId, turns.idempotencyKey] })
-        .returning();
+        .returning(turnColumns);
       if (!row) return null;
       await tx.update(interviews).set({ lastActivityAt: now }).where(eq(interviews.id, turn.interviewId));
       return toTurn(row);
@@ -96,6 +114,7 @@ export class DrizzleInterviewRepo implements InterviewRepo {
             and(
               eq(interviews.id, interviewId),
               eq(interviews.status, expected.status),
+              eq(interviews.stage, expected.stage),
               eq(interviews.currentIndex, expected.currentIndex),
               eq(interviews.followupsUsed, expected.followupsUsed),
             ),
@@ -103,7 +122,7 @@ export class DrizzleInterviewRepo implements InterviewRepo {
           .returning();
         if (!row) return null;
         // Unique on reply_to_turn_id: a second reply to the same answer aborts the transaction.
-        const [turnRow] = await tx.insert(turns).values({ ...reply, createdAt: now }).returning();
+        const [turnRow] = await tx.insert(turns).values({ ...reply, createdAt: now }).returning(turnColumns);
         return { interview: toInterview(row), reply: toTurn(turnRow) };
       });
     } catch (e) {
@@ -113,12 +132,45 @@ export class DrizzleInterviewRepo implements InterviewRepo {
   }
 
   async setStatus(id: string, from: InterviewRecord["status"][], to: InterviewRecord["status"], now: Date) {
+    // lastActivityAt keeps the real last activity; finishedAt records when it ended.
     const [row] = await this.db
       .update(interviews)
-      .set({ status: to, lastActivityAt: now })
+      .set({ status: to, ...(to !== "in_progress" ? { finishedAt: now } : {}) })
       .where(and(eq(interviews.id, id), inArray(interviews.status, from)))
       .returning();
     return row ? toInterview(row) : null;
+  }
+
+  async abandonIdle(cutoff: Date, now: Date) {
+    const rows = await this.db
+      .update(interviews)
+      .set({ status: "abandoned", finishedAt: now })
+      .where(and(eq(interviews.status, "in_progress"), lt(interviews.lastActivityAt, cutoff)))
+      .returning({ id: interviews.id });
+    return rows.length;
+  }
+
+  async touch(id: string, now: Date) {
+    await this.db
+      .update(interviews)
+      .set({ lastActivityAt: now })
+      .where(and(eq(interviews.id, id), eq(interviews.status, "in_progress")));
+  }
+
+  async setMemoryNote(interviewId: string, questionId: string, note: string) {
+    await this.db
+      .update(interviews)
+      .set({ memoryNotes: sql`${interviews.memoryNotes} || jsonb_build_object(${questionId}::text, ${note}::text)` })
+      .where(eq(interviews.id, interviewId));
+  }
+
+  async listTurnSignals(interviewId: string): Promise<TurnSignalsRecord[]> {
+    const rows = await this.db
+      .select({ turnId: turns.id, questionId: turns.questionId, signals: turns.signals, integrity: turns.integrity })
+      .from(turns)
+      .where(and(eq(turns.interviewId, interviewId), eq(turns.role, "candidate"), isNotNull(turns.integrity)))
+      .orderBy(asc(turns.seq));
+    return rows.map((r) => ({ ...r, integrity: r.integrity ?? [] }));
   }
 
   async upsertReport(report: ReportWrite, now: Date) {

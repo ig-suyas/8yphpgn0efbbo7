@@ -32,7 +32,7 @@ export function StartForm({ tracks }: { tracks: TrackOption[] }) {
   useEffect(() => {
     let cancelled = false;
     api<{ interview: CandidateTurn | null }>("/api/interviews/current").then((r) => {
-      if (!cancelled && r.ok) setActive(r.data.interview);
+      if (!cancelled && r.ok && r.data.interview?.status === "in_progress") setActive(r.data.interview);
     });
     return () => {
       cancelled = true;
@@ -47,7 +47,7 @@ export function StartForm({ tracks }: { tracks: TrackOption[] }) {
     setProblem(null);
     const r = await api<CandidateTurn>("/api/interviews", {
       method: "POST",
-      body: { trackId, level, ...(trackId === "resume" ? { resumeText } : {}) },
+      body: { trackId, level, ...(resumeText.trim() ? { resumeText } : {}) },
     });
     if (needsSignIn(r)) {
       router.push("/sign-in");
@@ -115,19 +115,23 @@ export function StartForm({ tracks }: { tracks: TrackOption[] }) {
         </select>
       </label>
 
-      {trackId === "resume" && (
-        <label className="block">
-          <span className="text-sm font-medium text-ink">Paste your resume text</span>
-          <span className="mt-1 block text-xs text-stone">Plain text only. This is a demo, so please use made-up details.</span>
-          <textarea
-            value={resumeText}
-            onChange={(e) => setResumeText(e.target.value)}
-            rows={8}
-            maxLength={12000}
-            className="mt-2 block w-full rounded-md border border-line bg-white px-3 py-2 text-sm text-ink"
-          />
-        </label>
-      )}
+      <label className="block">
+        <span className="text-sm font-medium text-ink">
+          {trackId === "resume" ? "Paste your resume text" : "Paste your resume text (optional)"}
+        </span>
+        <span className="mt-1 block text-xs text-stone">
+          {trackId === "resume"
+            ? "Needed for this round. Plain text only. This is a demo, so please use made-up details."
+            : "Optional extra context for the interviewer. Plain text only. This is a demo, so please use made-up details."}
+        </span>
+        <textarea
+          value={resumeText}
+          onChange={(e) => setResumeText(e.target.value)}
+          rows={8}
+          maxLength={12000}
+          className="mt-2 block w-full rounded-md border border-line bg-white px-3 py-2 text-sm text-ink"
+        />
+      </label>
 
       {problem && (
         <CalmNotice>
@@ -140,7 +144,7 @@ export function StartForm({ tracks }: { tracks: TrackOption[] }) {
         <button type="submit" disabled={busy || !trackId} className={buttonClass}>
           {busy ? "Starting…" : "Start interview"}
         </button>
-        {busy && trackId === "resume" && <span className="self-center text-xs text-stone">Reading your resume…</span>}
+        {busy && resumeText.trim() && <span className="self-center text-xs text-stone">Reading your resume…</span>}
       </div>
     </form>
   );

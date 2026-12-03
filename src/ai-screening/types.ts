@@ -112,7 +112,7 @@ export const ScorerOutputSchema = z.object({
 export type ScorerOutput = z.infer<typeof ScorerOutputSchema>;
 
 export const InterviewerOutputSchema = z.object({
-  action: z.enum(["ask", "follow_up", "close"]),
+  action: z.enum(["ask", "follow_up", "clarify", "close"]),
   message: z.string().min(1),
 });
 export type InterviewerOutput = z.infer<typeof InterviewerOutputSchema>;

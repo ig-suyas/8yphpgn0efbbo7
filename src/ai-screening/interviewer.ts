@@ -1,5 +1,7 @@
 import type { LlmClient } from "./llm/LlmClient";
 import { INTERVIEWER_PROMPT, buildInterviewerMessages, type InterviewerMode } from "./prompts/interviewer";
+import type { CandidateProfile } from "./profile";
+import { profileText } from "./plan";
 import { LIMITS, detectInjection, normalizeForMatch, sanitize, trimTranscript } from "./guard";
 import type { ProbePlan } from "./probe";
 import { callValidated, validateWith } from "./json";
@@ -33,8 +35,12 @@ export interface NextTurnInput {
    * around the gap if `complete` is false and follow-ups remain, otherwise it closes the question.
    */
   probe?: ProbePlan;
-  /** Unused bank follow-ups, passed as optional suggestions (followUp mode only). */
+  /** Unused bank follow-ups, passed as optional suggestions (followUp / simpler modes). */
   followUpSuggestions?: string[];
+  /** Hidden profile from the intro. Untrusted (derived from candidate text); sent as data. */
+  profile?: CandidateProfile | null;
+  /** Hidden memory notes of earlier finished questions, oldest first. Untrusted; sent as data. */
+  memoryNotes?: string[];
   /**
    * Follow-ups already asked for this question. Defaults to the number of interviewer turns minus one;
    * pass it when the transcript contains other interviewer turns (e.g. a re-ask).
@@ -47,7 +53,8 @@ export interface NextTurnInput {
 
 export interface NextTurnResult {
   message: string;
-  action: "ask" | "follow_up" | "close";
+  /** clarify = answered a question the candidate asked back (not a follow-up). */
+  action: "ask" | "follow_up" | "clarify" | "close";
   /** True when the interviewer is done with this question; move to the next one. */
   done: boolean;
   followUpsUsed: number;
@@ -63,6 +70,9 @@ export interface NextTurnResult {
 }
 
 const CLOSE_FALLBACK = "Thank you. Let's move on.";
+export const CLARIFY_FALLBACK = "Good question. Any reasonable assumption is fine, as long as you say it out loud. Go ahead whenever you're ready.";
+/** Interviewer messages longer than this are replaced by the fallback. */
+export const MAX_MESSAGE_WORDS = 60;
 /** Words the interviewer must never use with a candidate. */
 export const BANNED_INTERVIEWER_WORDS = /\b(wrong|incorrect|actually)\b/i;
 /** A run of this many consecutive candidate words in a message counts as quoting them back. */
@@ -87,18 +97,23 @@ export async function nextTurn(input: NextTurnInput): Promise<NextTurnResult> {
   const followUpsLeft = Math.max(0, maxFollowUps - followUpsUsed);
   const suggestions = (input.followUpSuggestions ?? []).map((s) => sanitize(s, LIMITS.questionChars).text).filter(Boolean);
 
+  const probe = input.probe;
   const mode: InterviewerMode =
     interviewerTurns === 0
       ? input.isFirstQuestion
         ? "intro"
         : "ask"
-      : followUpsLeft === 0
-        ? "close"
-        : input.probe
-          ? input.probe.complete
-            ? "close"
-            : "followUp"
-          : "followUpOrClose";
+      : probe?.intent === "question"
+        ? "clarify"
+        : followUpsLeft === 0
+          ? "close"
+          : probe
+            ? probe.intent === "dont_know"
+              ? "simpler"
+              : probe.complete
+                ? "close"
+                : "followUp"
+            : "followUpOrClose";
 
   const resumeText = input.resumeText ? sanitize(input.resumeText, LIMITS.resumeChars).text : undefined;
   const flags = [
@@ -115,7 +130,11 @@ export async function nextTurn(input: NextTurnInput): Promise<NextTurnResult> {
     transcript: trimTranscript(transcript),
     mode,
     resumeText,
-    notes: input.probe ? { ...input.probe, suggestions } : undefined,
+    notes: probe ? { ...probe, suggestions } : undefined,
+    context: {
+      profile: input.profile ? sanitize(profileText(input.profile), LIMITS.questionChars).text || undefined : undefined,
+      memoryNotes: (input.memoryNotes ?? []).map((n) => sanitize(n, 400).text).filter(Boolean).slice(-8),
+    },
   });
 
   let action: NextTurnResult["action"];
@@ -136,7 +155,7 @@ export async function nextTurn(input: NextTurnInput): Promise<NextTurnResult> {
       },
       validate: (text) => validateWith(InterviewerOutputSchema, text),
       repairMessage: (p) =>
-        `Your reply was not valid (${p}). Reply with JSON only: {"action":"ask"|"follow_up"|"close","message":"<text>"}`,
+        `Your reply was not valid (${p}). Reply with JSON only: {"action":"ask"|"follow_up"|"clarify"|"close","message":"<text>"}`,
     });
     usage = res.usage;
     action = res.value.action;
@@ -149,16 +168,14 @@ export async function nextTurn(input: NextTurnInput): Promise<NextTurnResult> {
   }
 
   // Code, not the model, enforces the flow.
-  if (mode === "intro" || mode === "ask") action = "ask";
-  else if (mode === "close") action = "close";
-  else if (mode === "followUp") action = "follow_up";
-  else if (action === "ask") action = "follow_up";
+  action = enforceAction(mode, action);
 
-  // Candidate rules: no judgment words, never quote the candidate back.
+  // Candidate rules: no judgment words, never quote the candidate back, short spoken-style messages.
   const candidateTexts = transcript.filter((t) => t.role === "candidate").map((t) => t.text);
-  if (!fallback && (BANNED_INTERVIEWER_WORDS.test(message) || quotesCandidate(message, candidateTexts))) {
+  const tooLong = mode !== "intro" && mode !== "ask" && wordCount(message) > MAX_MESSAGE_WORDS;
+  if (!fallback && (BANNED_INTERVIEWER_WORDS.test(message) || quotesCandidate(message, candidateTexts) || tooLong)) {
     ({ action, message } = fallbackFor(mode, questionText, suggestions));
-    if (mode === "intro" || mode === "ask") action = "ask";
+    action = enforceAction(mode, action);
     fallback = true;
   }
 
@@ -181,15 +198,27 @@ export async function nextTurn(input: NextTurnInput): Promise<NextTurnResult> {
   };
 }
 
+function enforceAction(mode: InterviewerMode, action: NextTurnResult["action"]): NextTurnResult["action"] {
+  if (mode === "intro" || mode === "ask") return "ask";
+  if (mode === "close") return "close";
+  if (mode === "clarify") return "clarify";
+  if (mode === "followUp") return "follow_up";
+  if (mode === "simpler") return action === "close" ? "close" : "follow_up";
+  return action === "ask" || action === "clarify" ? "follow_up" : action;
+}
+
 function fallbackFor(
   mode: InterviewerMode,
   questionText: string,
   suggestions: string[],
 ): { action: NextTurnResult["action"]; message: string } {
   if (mode === "intro" || mode === "ask") return { action: "ask", message: questionText };
-  if (mode === "followUp" && suggestions.length > 0) return { action: "follow_up", message: suggestions[0] };
+  if (mode === "clarify") return { action: "clarify", message: CLARIFY_FALLBACK };
+  if ((mode === "followUp" || mode === "simpler") && suggestions.length > 0) return { action: "follow_up", message: suggestions[0] };
   return { action: "close", message: CLOSE_FALLBACK };
 }
+
+const wordCount = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;
 
 /** True when `message` repeats a run of QUOTE_WINDOW_WORDS consecutive words from a candidate turn. */
 export function quotesCandidate(message: string, candidateTexts: string[]): boolean {

@@ -34,7 +34,7 @@ Tables: `users`, `visits`, `interviews`, `turns`, `question_reports`, `overrides
 ```bash
 npm run db:generate   # after editing src/server/db/schema.ts: writes a new SQL file to ./drizzle
 npm run db:migrate    # applies pending migrations in ./drizzle to DATABASE_URL
-npm run db:check      # connection + every table exists with RLS on and 0 policies (OK/FAIL only)
+npm run db:check      # connection + every table exists with RLS on and 0 policies + phase 4b columns (OK/FAIL only)
 ```
 
 Review each generated SQL file before applying it, and commit it with the schema change. `db:migrate` uses the same pooler string with `prepare: false`.
@@ -54,14 +54,22 @@ Free Supabase projects pause after about a week without database activity. Resum
 | Route | Does |
 | --- | --- |
 | `POST /api/visit` | Logs an anonymous visit (httpOnly `anon_id` cookie, path only, referrer origin+path, no IP) |
-| `POST /api/interviews` | Start: `{ trackId, level, resumeText? }`. DSA is not selectable. One active interview per user. |
-| `GET /api/interviews/current` | The in-progress or paused interview at the same question (refresh / closed tab resumes) |
-| `POST /api/interviews/:id/answer` | `{ idempotencyKey, text }`. A repeated key returns the same result. Saves the answer first. |
-| `POST /api/interviews/:id/pause`, `/resume` | Pause / resume |
+| `POST /api/interviews` | Start: `{ trackId, level, resumeText? }`. Resume text is required for the resume round and optional extra context for every other track. DSA is not selectable. One active interview per user. |
+| `GET /api/interviews/current` | The in-progress interview at the same question (a refresh or reconnect resumes). Also the keep-alive while typing. An interview idle past `INACTIVITY_LIMIT_MINUTES` is ended here and returns the calm end screen once. |
+| `POST /api/interviews/:id/answer` | `{ idempotencyKey, text, signals? }`. A repeated key returns the same result. Saves the answer first. `signals` is the advisory integrity data (admin-only). |
 
-Candidate responses contain only `interviewId`, `status`, `message` (the current interviewer message), `progress: { current, total }` and `done`. Never scores, flags, rubric, key points, gap-check output or transcript history (enforced by strict zod schemas in `src/server/interview/public.ts`). Errors are `application/problem+json` without stack traces. Rate limits are per user and in memory (per server instance).
+There is no pause. The interview is continuous (30 to 45 minutes): a refresh resumes the same question; idle beyond `INACTIVITY_LIMIT_MINUTES` (default 15) marks it `abandoned` and the candidate sees "This session has ended. Thank you."
 
-Flow per answer: save the answer, then classify it (`repeat the question` / `give me a moment` → clarification, under 3 words → one gentle re-ask), run the hidden gap check (`planProbe`), then either one follow-up in the interviewer's own words or a neutral acknowledgement and the next question. A finished question is scored in the same request; if scoring fails the answer is kept, the report is marked `pending_retry` and retried after later requests (failed after 5 attempts).
+Candidate responses contain only `interviewId`, `status`, `message` (the current interviewer message), `progress: { current, total }` (`current` is 0 during the intro) and `done`. Never scores, flags, rubric, key points, gap-check output, profile, memory notes, integrity signals or transcript history (enforced by strict zod schemas in `src/server/interview/public.ts`). Errors are `application/problem+json` without stack traces. Rate limits are per user and in memory (per server instance).
+
+Stages:
+1. **Intro** (not scored): the AI interviewer asks about the candidate's main stack and recent work, with at most one fixed follow-up if the answer is short. Then two hidden calls: `extractProfile` (stored in `interviews.candidate_profile`) and `planQuestions` (4 tailored questions stored in `interviews.generated_questions`, retried once, else bank questions).
+2. **Core**: 8 scored questions, 4 bank (preferring the candidate's stack) and 4 tailored, interleaved. Per answer: save it, classify it (`repeat the question` / `give me a moment` → clarification, under 3 words → one gentle re-ask), run the hidden gap check (`planProbe`, which also tells an answer from a question back or "I don't know"), then a follow-up that builds on what the candidate said, a brief clarification, one simpler angle, or a neutral acknowledgement and the next question. A finished question is scored and gets a hidden memory note in the same request (in parallel); if scoring fails the answer is kept, the report is marked `pending_retry` and retried after later requests (failed after 5 attempts).
+3. **Closing**: a thank-you and the done screen.
+
+Pacing is internal: after 40 minutes the current question finishes and the interview closes; at 45 minutes it closes after the next answer. A question running past `QUESTION_SOFT_LIMIT_MINUTES` (default 5) wraps up after the next answer. No timer is shown. At most 3 LLM calls per candidate turn on the normal path.
+
+Integrity signals (admin-only, advisory): per answer the page records time to answer, focus changes (visibilitychange, window blur), paste events (never blocked) and typed characters. The server validates them, stores them in `turns.signals`, and derives `focus_lost`, `paste`, `instant_long_answer` and `long_gap` (`src/lib/integrity.ts`) into `turns.integrity`, separate from score flags. They never change scores. No camera or microphone.
 
 ## Scripts
 
@@ -79,17 +87,19 @@ Use fake answers only. Run `npm run dev`, open http://localhost:3000.
 
 1. Signed out, open `/start`, `/interview` and `/`: each redirects to `/sign-in`. `curl -i http://localhost:3000/api/interviews/current` returns 401 `application/problem+json`.
 2. `/sign-in` shows the demo notice. Continue with Google (a test user). You land on `/start`. In Supabase, `users` has your row with `consent_at` set.
-3. `/start`: DSA is not in the list. Pick Back-end, Junior, start. `/interview` shows "Question 1 of 3", the intro and the question, and only an input box (no history, no timer).
-4. Answer with a full answer: "Got it." appears, then the next question (or one follow-up). The send button cannot be clicked twice.
-5. Send an empty answer: a gentle re-ask. Send it empty again: the next question.
-6. Type "can you repeat the question?": the same question again, progress unchanged. Type "give me a moment": a calm note plus the question.
-7. Refresh the page and close/reopen the tab: the same question is shown.
-8. Pause, refresh: paused state. Resume: same question.
-9. Finish all questions: `/done` says "Thank you, the team will be in touch." with no score.
-10. In Supabase, `turns` has every turn with its kind (`main`, `followup`, `clarification`, `reask`); `question_reports` has one `ok` row per question.
-11. Second account: sign in as another test user and `POST /api/interviews/<first user's id>/pause` from the browser console: 404.
-12. Network tab: no response contains scores, flags, rubric, key points or a transcript.
-13. `visits` gets a row per page view with path only; the `anon_id` cookie is httpOnly.
+3. `/start`: DSA is not in the list, the demo notice mentions focus and paste recording, and the resume box is optional. Pick Back-end, Junior, start. `/interview` shows "Introduction" and the AI interviewer asking about your stack and recent work, and only an input box (no history, no timer, no pause button).
+4. Answer the intro in one short sentence: one follow-up. Answer it: "Question 1 of 8". In Supabase, `interviews.candidate_profile` and `generated_questions` are filled.
+5. Answer with a full answer: "Got it." appears, then the next question (or one follow-up that refers to what you said). The send button cannot be clicked twice.
+6. Send an empty answer: a gentle re-ask. Send it empty again: the next question. Ask a question back ("should I assume one server?"): a brief clarification. Say "I don't know": one simpler angle, then the next question.
+7. Type "can you repeat the question?": the same question again, progress unchanged. Type "give me a moment": a calm note plus the question.
+8. Type half an answer, refresh the page and close/reopen the tab: the same question is shown with your draft.
+9. Leave the tab idle for longer than `INACTIVITY_LIMIT_MINUTES` (set it to 1 in `.env.local` to test), then refresh: "This session has ended. Thank you." `/start` allows a new interview.
+10. Switch tabs and paste some text into an answer: the interview carries on normally. In Supabase, that answer's `turns.signals` and `turns.integrity` are filled.
+11. Finish all questions: `/done` says "Thank you, the team will be in touch." with no score.
+12. In Supabase, `turns` has every turn with its kind (`main`, `followup`, `clarification`, `reask`); `question_reports` has one `ok` row per core question (none for `intro`); `interviews.memory_notes` has one note per question.
+13. Second account: sign in as another test user and `POST /api/interviews/<first user's id>/answer` from the browser console: 404.
+14. Network tab: no response contains scores, flags, rubric, key points, profile, signals or a transcript.
+15. `visits` gets a row per page view with path only; the `anon_id` cookie is httpOnly.
 
 ## AI screening module
 

@@ -7,11 +7,12 @@ import { DrizzleInterviewRepo } from "@/server/db/repo";
 import { errorResponse, json, parseOr422 } from "@/server/http";
 import { getLlm } from "@/server/llm";
 import { enforceRateLimit, type RateLimiter } from "@/server/rate-limit";
+import { timingFromEnv } from "./flow";
 import { InterviewIdSchema } from "./public";
 import { retryPendingReports, type ServiceDeps } from "./service";
 
 export function productionDeps(): ServiceDeps {
-  return { repo: new DrizzleInterviewRepo(), llm: getLlm };
+  return { repo: new DrizzleInterviewRepo(), llm: getLlm, timing: timingFromEnv() };
 }
 
 /**
