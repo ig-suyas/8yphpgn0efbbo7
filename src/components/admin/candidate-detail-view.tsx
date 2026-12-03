@@ -469,6 +469,7 @@ function TurnRow({ t, name }: { t: TranscriptItem; name: string }) {
         <p className="tnum text-xs text-ink-soft">
           {t.questionNumber ? `Q${t.questionNumber} · ` : ""}
           {LABEL_TEXT[t.label]}
+          {t.inputMode === "voice" ? " · voice (machine transcript)" : ""}
         </p>
         <p className="tnum text-xs text-ink-soft">
           {formatTime(t.at)}

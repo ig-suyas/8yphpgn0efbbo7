@@ -114,7 +114,7 @@ describe("storage: admin-only, separate from the turn the flow reads", () => {
     await submitAnswer(h.deps, USER_A, interviewId, { idempotencyKey: newKey(), text: LONG_ANSWER, signals });
     const stored = await h.repo.listTurnSignals(interviewId);
     const last = stored.at(-1)!;
-    expect(last.signals).toEqual(signals);
+    expect(last.signals).toEqual({ ...signals, inputMode: "text" }); // the input mode is set by the server
     expect(last.integrity.map((s) => s.type).sort()).toEqual(["focus_lost", "paste"]);
     for (const t of await h.repo.listTurns(interviewId)) {
       expect(Object.keys(t)).not.toContain("signals");

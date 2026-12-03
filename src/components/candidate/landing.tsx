@@ -12,7 +12,7 @@ const STEPS = [
   {
     icon: MessageSquareText,
     title: "Answer out loud or by typing",
-    body: "Take the questions one at a time, in your own words. This demo takes typed answers today; spoken answers are being added.",
+    body: "Take the questions one at a time, in your own words. Your voice is turned into text for the reviewer and the audio is not saved; typing is always available.",
   },
   {
     icon: Ear,
@@ -90,7 +90,7 @@ export function LandingView({ cta }: { cta: ReactNode }) {
               </a>
             </div>
             <ul className="mt-10 flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink-soft">
-              {["About 30 to 45 minutes", "Typed answers", "No camera, no microphone"].map((t) => (
+              {["About 30 to 45 minutes", "Speak or type", "No camera"].map((t) => (
                 <li key={t} className="flex items-center gap-2">
                   <span aria-hidden className="size-1.5 rounded-full bg-sage-ink/40" />
                   {t}

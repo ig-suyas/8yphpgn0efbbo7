@@ -17,6 +17,7 @@ npm run dev
 | Variable | What it is |
 | --- | --- |
 | `GROQ_API_KEY`, `GROQ_BASE_URL`, `GROQ_MODEL_CHAT`, `GROQ_MODEL_SCORE` | LLM provider (see `src/ai-screening/README.md`) |
+| `GROQ_MODEL_STT` | Speech-to-text model for spoken answers (`whisper-large-v3-turbo`) |
 | `DATABASE_URL` | Supabase **transaction pooler** connection string (port 6543). If the password has symbols such as `@ # / ?`, URL-encode them. |
 | `AUTH_SECRET` | Random secret for Auth.js (generate with `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`) |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Google OAuth client (Web application). Redirect URI: `http://localhost:3000/api/auth/callback/google` |
@@ -82,6 +83,7 @@ Design preview without sign-in: `/dev/admin-preview?view=overview|empty|candidat
 | `POST /api/interviews` | Start: `{ trackId, level, resumeText? }`. Resume text is required for the resume round and optional extra context for every other track. DSA is not selectable. One active interview per user. |
 | `GET /api/interviews/current` | The in-progress interview at the same question (a refresh or reconnect resumes). Also the keep-alive while typing. An interview idle past `INACTIVITY_LIMIT_MINUTES` is ended here and returns the calm end screen once. |
 | `POST /api/interviews/:id/answer` | `{ idempotencyKey, text, signals? }`. A repeated key returns the same result. Saves the answer first. `signals` is the advisory integrity data (admin-only). |
+| `POST /api/interviews/:id/answer-audio` | A spoken answer, multipart: `audio` (webm/ogg/mp4/wav, max 4 MB), `idempotencyKey`, `inputMode=voice`, `signals?` (JSON string), `durationMs?`, `peakLevel?`. Transcribed on the server, then the exact pipeline of the text route, with the **same response**. The transcript is never returned; the audio is never stored. A speech-to-text outage answers 503 `stt_unavailable` (retryable). |
 
 There is no pause. The interview is continuous (30 to 45 minutes): a refresh resumes the same question; idle beyond `INACTIVITY_LIMIT_MINUTES` (default 15) marks it `abandoned` and the candidate sees "This session has ended. Thank you."
 
@@ -94,7 +96,7 @@ Stages:
 
 Pacing is internal: after 40 minutes the current question finishes and the interview closes; at 45 minutes it closes after the next answer. A question running past `QUESTION_SOFT_LIMIT_MINUTES` (default 5) wraps up after the next answer. No timer is shown. At most 3 LLM calls per candidate turn on the normal path.
 
-Integrity signals (admin-only, advisory): per answer the page records time to answer, focus changes (visibilitychange, window blur), paste events (never blocked) and typed characters. The server validates them, stores them in `turns.signals`, and derives `focus_lost`, `paste`, `instant_long_answer` and `long_gap` (`src/lib/integrity.ts`) into `turns.integrity`, separate from score flags. They never change scores. No camera or microphone.
+Integrity signals (admin-only, advisory): per answer the page records time to answer, focus changes (visibilitychange, window blur), paste events (never blocked) and typed characters. The server validates them, stores them in `turns.signals`, and derives `focus_lost`, `paste`, `instant_long_answer` and `long_gap` (`src/lib/integrity.ts`) into `turns.integrity`, separate from score flags. They never change scores. For spoken answers `paste` and `instant_long_answer` are skipped (they only make sense for typing); `focus_lost` and `long_gap` still apply. No camera. The microphone is used only in voice mode, only for answers, and the audio is never stored.
 
 ## Scripts
 
@@ -108,9 +110,12 @@ Integrity signals (admin-only, advisory): per answer the page records time to an
 - `npm run qa:admin` – Playwright screenshots of the admin preview at 1440/1024/768/390 px into `.qa/admin/` plus DOM checks (needs `npm run dev`; set `PW_EXECUTABLE` if Playwright's own Chromium is not installed)
 - `npm run qa:candidate` – the same for the candidate pages via `/dev/candidate-preview` into `.qa/candidate/`, plus room checks (no history or score words, the answer button locks, Ctrl+Enter sends), the account menu and a reduced-motion pass
 - `npm run qa:avatar` – the 3D interviewer avatar via `/dev/candidate-preview?view=avatar&pose=...&freeze=1`: every pose (states, mouth levels, gestures, expressions, blink, reduced motion, config variants) at 1440/768/390 px into `.qa/avatar/` with one contact sheet per width, plus the room with `?avatar=on` and the DOM checks. Uses SwiftShader software GL, so it runs headless
+- `npm run qa:voice` – voice mode via `/dev/candidate-preview`: every voice state (sound check, mic problems, speaking, listening, thinking, failed send) at 1440/768/390 px into `.qa/voice/` with the DOM checks and a "nothing said is shown" check, then the live flow with Chromium's fake microphone (`--use-fake-device-for-media-stream`, `--use-fake-ui-for-media-stream`, `--use-file-for-fake-audio-capture=.qa/voice/fake-mic.wav`). `MODEL=1` also waits for the in-browser Kokoro model
+- `npm run voice:build` – pre-generates the interviewer's voice clips into `public/voice/` (see Voice)
+- `npm run size:js` – first-load JS (gzip) of `/`, `/sign-in`, `/start` and `/interview` after `npm run build`
 - `npm run test:live` – one live scorer call to the LLM with fake data (reads `.env.local`, prints no secrets)
 - `npm run db:generate` / `db:migrate` / `db:check` – see Database
-- `node scripts/check-llm.mjs` – checks the configured LLM models are reachable (prints no secrets)
+- `node scripts/check-llm.mjs` – checks the configured LLM and speech-to-text models are reachable (prints OK/FAIL only, no secrets)
 
 ## Manual test list (needs a real Google sign-in)
 
@@ -162,3 +167,29 @@ Defined in `src/app/globals.css` (colors, type scale, spacing, radius, shadows, 
 The interview room's stage can show a stylized 3D interviewer built in code with three.js (`src/components/avatar/`), behind `NEXT_PUBLIC_INTERVIEWER_AVATAR=on`. three.js is loaded lazily and only on the interview page (and the dev preview); without WebGL, or if the avatar fails, the stage falls back to the orb. Change her look in `src/components/avatar/config.ts` (`DEFAULT_AVATAR`).
 
 A model file placed at `public/avatar/avatar.glb` (or `avatar.vrm`) is used instead when the app is built, if it has a mouth morph target. **Record the license and source of any file placed there** before committing it; no such file is in the repo.
+
+## Voice (phase 8)
+
+The interviewer speaks every message and the candidate can answer out loud. Typing works exactly as before and is one click away at all times ("Type instead"). The candidate never sees any text of what they said: no captions and no transcript. The interviewer's current message stays on screen as text.
+
+- **Settings**: one file, `src/lib/voice/config.ts` (end of answer after 3 s of silence, 180 s maximum answer, 4 MB upload cap, Kokoro voice `af_heart` at speed 1.0, mic thresholds, speech-to-text guards).
+- **Interviewer voice**, per sentence: a pre-generated clip from `public/voice/` (`manifest.json` is keyed by the sha256 of the normalized sentence), else [Kokoro-82M](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) (Apache-2.0) running in the browser in a Web Worker through `kokoro-js` (WebGPU, else WASM q8; cached by the browser after the first download), else the browser's own speech synthesis ("basic voice"). One voice per message. Audio plays through Web Audio, and its loudness drives the interviewer's stage.
+- **Rebuild the clips** after changing interviewer messages, phrases or bank questions: `npm run voice:build` (idempotent: unchanged sentences are kept; `--dry` lists the sentences). The model weights download from Hugging Face into `.cache/kokoro/` (gitignored, never committed). Needs `ffmpeg` on the PATH for mp3.
+- **Spoken answers**: MediaRecorder (Opus) → `POST /api/interviews/:id/answer-audio` → Groq Whisper (`GROQ_MODEL_STT`, English, temperature 0, a short prompt with the candidate's stack terms) → guards against invented text on silence → the text pipeline. The admin transcript labels these answers "voice (machine transcript)", and the scorer is told to forgive recognition errors.
+
+### Manual voice test list
+
+Use fake answers only. Test on Chrome or Edge desktop, Android Chrome and iOS Safari (iOS needs HTTPS or `localhost`: use a tunnel to your own dev server only).
+
+1. **Allow**: start an interview. "Check your sound" explains the microphone and that the audio is not saved. Allow the microphone: the level bars move when you talk. "Play a test line": you hear the interviewer. "Start the interview": the interviewer speaks the intro, then "Listening" appears.
+2. **Answer**: answer out loud with a few pauses under 3 seconds; the turn does not end. Stop talking for 3 seconds: "Got it.", the thinking dots, then the next question is spoken. No text of what you said appears anywhere. In the admin detail page the turn shows "voice (machine transcript)".
+3. **I'm done**: answer briefly and choose "I'm done": the answer is sent at once.
+4. **Barge-in**: while the interviewer is speaking, start talking: the voice stops and "Listening" starts.
+5. **Deny**: in a fresh profile, block the microphone: a calm note explains how to allow it in the site settings, and "Type my answers instead" continues the interview by typing.
+6. **Mute**: mute the mic (headset switch or OS) while listening: "Your microphone seems to be muted." Unmute: it goes away.
+7. **Unplug**: unplug a USB/Bluetooth mic while listening: "Your microphone disconnected." Plug it in and "Try again", or type.
+8. **Long silence**: say nothing after a question: after about 45 s the interviewer asks "Are you still there?" once. With the mic at zero input for ~6 s: "We can't hear you yet."
+9. **Type instead**: in any state, "Type instead" shows the answer box (same as phase 6); "Answer out loud" switches back. Refresh: the chosen mode is remembered for this interview.
+10. **Speech-to-text outage**: set `GROQ_MODEL_STT` to a wrong model and answer out loud: "One moment…", then "Not sent yet" with "Send again" and the option to type. Nothing is lost.
+11. **Reduced motion**: with `prefers-reduced-motion`, the stage stays still while the interviewer speaks; the mic level bars still update (without easing).
+12. **Network tab**: `answer-audio` responses have the same shape as the text route's (no transcript); `/voice/*.mp3` are served as static files.

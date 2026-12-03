@@ -623,7 +623,7 @@ describe("pause is gone", () => {
     const api = path.join(process.cwd(), "src/app/api/interviews/[id]");
     expect(existsSync(path.join(api, "pause"))).toBe(false);
     expect(existsSync(path.join(api, "resume"))).toBe(false);
-    expect(readdirSync(api)).toEqual(["answer"]);
+    expect(readdirSync(api).sort()).toEqual(["answer", "answer-audio"]);
     expect(Object.keys(service).filter((k) => /pause|resume/i.test(k) && !/resumeClaims?/i.test(k))).toEqual([]);
     expect(INTERVIEW_STATUSES).not.toContain("paused" as never);
     const base = { interviewId: "11111111-1111-4111-8111-111111111111", message: "Q", progress: { current: 1, total: 8 }, done: false };

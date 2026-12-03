@@ -1,19 +1,20 @@
-// Checks that the configured Groq models exist and answer a tiny chat request.
+// Checks that the configured Groq models exist and answer a tiny chat request, and that the
+// speech-to-text model (GROQ_MODEL_STT) is listed (it is not sent a chat request).
 // Prints only OK/FAIL, HTTP status codes and model names. Never prints the key.
 // Usage: node scripts/check-llm.mjs
 import { existsSync } from "node:fs";
 
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 
-const { GROQ_API_KEY, GROQ_BASE_URL, GROQ_MODEL_SCORE, GROQ_MODEL_CHAT } =
+const { GROQ_API_KEY, GROQ_BASE_URL, GROQ_MODEL_SCORE, GROQ_MODEL_CHAT, GROQ_MODEL_STT } =
   process.env;
 
 if (!GROQ_API_KEY?.trim()) {
   console.log("FAIL key: GROQ_API_KEY is empty");
   process.exit(1);
 }
-if (!GROQ_BASE_URL || !GROQ_MODEL_SCORE || !GROQ_MODEL_CHAT) {
-  console.log("FAIL env: GROQ_BASE_URL, GROQ_MODEL_SCORE and GROQ_MODEL_CHAT are required");
+if (!GROQ_BASE_URL || !GROQ_MODEL_SCORE || !GROQ_MODEL_CHAT || !GROQ_MODEL_STT) {
+  console.log("FAIL env: GROQ_BASE_URL, GROQ_MODEL_SCORE, GROQ_MODEL_CHAT and GROQ_MODEL_STT are required");
   process.exit(1);
 }
 
@@ -46,13 +47,15 @@ const models = [
   ["GROQ_MODEL_CHAT", GROQ_MODEL_CHAT],
 ];
 
-for (const [name, model] of models) {
+for (const [name, model] of [...models, ["GROQ_MODEL_STT", GROQ_MODEL_STT]]) {
   if (!ids.length) break;
   if (ids.includes(model)) {
     console.log(`OK   exists       ${name}=${model}`);
   } else {
     console.log(`FAIL exists       ${name}=${model} not in model list`);
-    const similar = ids.filter((id) => id.includes("gpt-oss") || id.includes("llama"));
+    const similar = ids.filter((id) =>
+      name === "GROQ_MODEL_STT" ? id.includes("whisper") : id.includes("gpt-oss") || id.includes("llama"),
+    );
     if (similar.length) console.log(`     candidates:  ${similar.join(", ")}`);
     failed = true;
   }

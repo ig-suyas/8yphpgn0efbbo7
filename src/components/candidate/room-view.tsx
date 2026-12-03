@@ -5,14 +5,41 @@
 // What the candidate can see here, by design: the current interviewer message, their own answer box,
 // a quiet "Question n of N" progress line, and calm notices. Never a history list, scores, flags,
 // signals, rubric, timers, or red/error colors. A follow-up looks exactly like any other message.
+//
+// Voice mode (phase 8): the answer box is replaced by the voice dock ("Listening" + a soft level
+// indicator, never any text of what was said) and the stage follows the real audio. Before the first
+// question the sound check takes the place of the message. Typing mode is unchanged.
 import * as m from "motion/react-m";
-import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent } from "react";
+import { Mic } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type ReactNode } from "react";
+import type { LevelStore } from "@/components/voice/logic/level";
+import { MIC_COPY } from "@/components/voice/logic/mic";
+import type { VoiceTurn } from "@/components/voice/use-voice-room";
+import { quietButton } from "@/components/voice/sound-check";
+import { VoiceDock, type VoiceDockProps } from "@/components/voice/voice-dock";
 import { easeBrand } from "@/lib/motion";
 import { Arrow, focusRing, Notice, primaryCta, secondaryCta } from "./chrome";
-import { InterviewerStage, STAGE_LABEL, type InterviewerState } from "./interviewer-stage";
+import { InterviewerStage, STAGE_LABEL, type InterviewerStageProps, type InterviewerState } from "./interviewer-stage";
 
 export type RoomPhase = "loading" | "ready" | "sending" | "received";
 export type RoomNotice = "retrying" | "failed" | "moved_on" | "load_failed" | null;
+
+/** Voice mode wiring for the room (phase 8). Absent = typing only, exactly as in phase 6. */
+export interface RoomVoice {
+  mode: "voice" | "text";
+  /** false: this browser can't do voice; typing only, with a calm one-line note. */
+  supported: boolean;
+  /** Shown instead of the message and answer area (voice mode, before the first question). */
+  soundCheck?: ReactNode;
+  turn: VoiceTurn;
+  /** Interviewer audio is actually playing. */
+  playing: boolean;
+  /** Interviewer loudness for the stage (NaN when no Web Audio plays). */
+  outputLevel?: LevelStore;
+  dock: Omit<VoiceDockProps, "busy" | "retrying" | "thinkingDots" | "turn" | "playing">;
+  /** Switch from typing back to voice. */
+  onUseVoice?: () => void;
+}
 
 export interface RoomViewProps {
   phase: RoomPhase;
@@ -28,6 +55,7 @@ export interface RoomViewProps {
   stageOverride?: InterviewerState;
   /** Forces the 3D avatar on or off regardless of the flag (dev preview only). */
   stageAvatar?: boolean;
+  voice?: RoomVoice;
 }
 
 /** Same as the API's text limit; near it we show a soft hint, never a red counter. */
@@ -79,6 +107,24 @@ function useSpeaking(message: string, active: boolean): boolean {
   return active && speakingFor === message;
 }
 
+const noopSubscribe = () => () => {};
+// -1 stands for "no audio" (the store uses NaN): React compares server snapshots with !==, and NaN !== NaN.
+const IDLE = -1;
+const idle = () => IDLE;
+
+/** The stage, fed by the interviewer's live loudness while audio plays (only this re-renders ~30 Hz). */
+function LiveStage({ level, ...props }: Omit<InterviewerStageProps, "audioLevel"> & { level?: LevelStore }) {
+  const v = useSyncExternalStore(
+    level?.subscribe ?? noopSubscribe,
+    () => {
+      const x = level?.get() ?? Number.NaN;
+      return Number.isFinite(x) ? x : IDLE;
+    },
+    idle,
+  );
+  return <InterviewerStage {...props} audioLevel={v === IDLE ? undefined : v} />;
+}
+
 function useShortcutLabel(): string {
   const [mac, setMac] = useState(false);
   useEffect(() => {
@@ -103,17 +149,24 @@ function ThinkingDots() {
   );
 }
 
-export function InterviewRoomView({ phase, message, progress, text, notice, onTextChange, onPaste, onSubmit, stageOverride, stageAvatar }: RoomViewProps) {
+export function InterviewRoomView({ phase, message, progress, text, notice, onTextChange, onPaste, onSubmit, stageOverride, stageAvatar, voice }: RoomViewProps) {
   const busy = phase === "sending" || phase === "received";
   const ready = phase === "ready";
+  const voiceMode = voice?.mode === "voice";
+  const soundCheck = voiceMode ? voice.soundCheck : undefined;
   const [focused, setFocused] = useState(false);
-  const speaking = useSpeaking(message, ready);
+  const speaking = useSpeaking(message, ready && !voiceMode);
   const shortcut = useShortcutLabel();
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
+  // Listening wins: "playing" is held briefly after audio ends (no flicker between sentences), and a barge-in stops it at once.
+  const voiceStage: InterviewerState = voice?.turn === "listening" ? "listening" : voice?.playing ? "speaking" : "idle";
   const stage: InterviewerState =
-    stageOverride ?? (busy ? "thinking" : phase === "loading" ? "idle" : speaking ? "speaking" : focused ? "listening" : "idle");
+    stageOverride ??
+    (busy ? "thinking" : phase === "loading" || soundCheck ? "idle" : voiceMode ? voiceStage : speaking ? "speaking" : focused ? "listening" : "idle");
+  // Real loudness only while Web Audio plays; otherwise the stage uses the text rhythm.
+  const stageLevel = voiceMode && voice.playing && voice.turn !== "listening" ? voice.outputLevel : undefined;
 
   // Auto-grow the answer box with its content, up to a cap (then it scrolls).
   useLayoutEffect(() => {
@@ -126,9 +179,9 @@ export function InterviewRoomView({ phase, message, progress, text, notice, onTe
   // When a new message is ready, put the caret back in the box (desktop pointers only, so a phone
   // keyboard does not jump up over the question).
   useEffect(() => {
-    if (!ready || !message) return;
+    if (!ready || !message || voiceMode) return;
     if (window.matchMedia?.("(pointer: fine)").matches) boxRef.current?.focus({ preventScroll: true });
-  }, [ready, message]);
+  }, [ready, message, voiceMode]);
 
   if (notice === "load_failed") {
     return (
@@ -160,7 +213,7 @@ export function InterviewRoomView({ phase, message, progress, text, notice, onTe
     <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[5fr_7fr]">
       {/* Desktop stage. */}
       <aside aria-label="Interviewer" className="hidden flex-col items-center justify-center gap-8 border-r border-line px-10 lg:flex">
-        <InterviewerStage state={stage} speechText={message} avatar={stageAvatar} size="lg" className="w-[min(24rem,32vw)]" />
+        <LiveStage level={stageLevel} state={stage} speechText={message} avatar={stageAvatar} size="lg" className="w-[min(24rem,32vw)]" />
         <div className="text-center">
           <p className="font-display text-lg text-ink">Your interviewer</p>
           <p className="mt-1 text-sm text-ink-soft">An AI · {STAGE_LABEL[stage].toLowerCase()}</p>
@@ -169,15 +222,19 @@ export function InterviewRoomView({ phase, message, progress, text, notice, onTe
 
       {/* Mobile: compact orb + progress. */}
       <div className="flex shrink-0 items-center gap-3 border-b border-line px-6 py-3 lg:hidden">
-        <InterviewerStage state={stage} speechText={message} avatar={stageAvatar} size="sm" className="w-14" />
+        <LiveStage level={stageLevel} state={stage} speechText={message} avatar={stageAvatar} size="sm" className="w-14" />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-ink">AI interviewer</p>
           <p className="text-xs text-ink-soft">{STAGE_LABEL[stage]}</p>
         </div>
-        <p className="tnum text-sm text-ink-soft">{progressLabel(progress)}</p>
+        {soundCheck ? null : <p className="tnum text-sm text-ink-soft">{progressLabel(progress)}</p>}
       </div>
 
       <section aria-label="Conversation" className="flex min-h-0 flex-1 flex-col lg:justify-center lg:overflow-y-auto lg:px-14 lg:py-12 xl:px-20">
+        {soundCheck ? (
+          soundCheck
+        ) : (
+        <>
         <div className="lg:mx-0 lg:w-full lg:max-w-[40rem]">
           <ProgressDots progress={progress} className="mb-10 hidden lg:flex" />
         </div>
@@ -206,6 +263,18 @@ export function InterviewRoomView({ phase, message, progress, text, notice, onTe
         </div>
 
         {/* Answer dock: pinned to the bottom on mobile, under the message on desktop. */}
+        {voiceMode ? (
+          <div className="shrink-0 border-t border-line bg-paper px-6 pb-[max(env(safe-area-inset-bottom),0.75rem)] pt-3 lg:mt-10 lg:max-w-[40rem] lg:border-0 lg:bg-transparent lg:p-0">
+            <VoiceDock
+              {...voice.dock}
+              turn={voice.turn}
+              playing={voice.playing}
+              busy={busy || phase === "loading"}
+              retrying={notice === "retrying"}
+              thinkingDots={<ThinkingDots />}
+            />
+          </div>
+        ) : (
         <form
           ref={formRef}
           className="shrink-0 border-t border-line bg-paper px-6 pb-[max(env(safe-area-inset-bottom),0.75rem)] pt-3 lg:mt-10 lg:max-w-[40rem] lg:border-0 lg:bg-transparent lg:p-0"
@@ -232,6 +301,7 @@ export function InterviewRoomView({ phase, message, progress, text, notice, onTe
             </div>
           ) : null}
 
+          {voice && !voice.supported ? <p className="mb-2 text-sm text-ink-soft">{MIC_COPY.unsupported.title} {MIC_COPY.unsupported.body}</p> : null}
           <label htmlFor="answer" className="sr-only">
             Your answer
           </label>
@@ -282,12 +352,23 @@ export function InterviewRoomView({ phase, message, progress, text, notice, onTe
                 </span>
               ))}
             </p>
-            <button type="submit" disabled={!ready} className={`${primaryCta} ml-auto shrink-0 ${focusRing}`}>
+            {voice?.supported && voice.onUseVoice && !busy ? (
+              <button type="button" onClick={voice.onUseVoice} className={`${quietButton} ml-auto shrink-0`}>
+                <Mic aria-hidden size={16} strokeWidth={2} />
+                <span>
+                  Answer out loud<span className="sr-only"> instead of typing</span>
+                </span>
+              </button>
+            ) : null}
+            <button type="submit" disabled={!ready} className={`${primaryCta} ${voice?.supported && voice.onUseVoice && !busy ? "" : "ml-auto"} shrink-0 ${focusRing}`}>
               {phase === "sending" ? "Sending" : notice === "failed" ? "Try again" : "Send"}
               <Arrow />
             </button>
           </div>
         </form>
+        )}
+        </>
+        )}
       </section>
     </div>
   );

@@ -27,5 +27,8 @@ export const TRACK_COPY: Record<string, { title: string; line: string }> = {
 export const trackTitle = (t: TrackOption) => TRACK_COPY[t.id]?.title ?? t.title;
 export const trackLine = (t: TrackOption) => TRACK_COPY[t.id]?.line ?? t.description;
 
+/** How voice answers are handled (phase 8). Shown on /sign-in and /start. */
+export const VOICE_LINE = "If you answer out loud, your voice is turned into text for the reviewer and the audio is not saved. Typing is always available.";
+
 /** The only mention of integrity recording a candidate ever sees (HANDOFF candidate rules). */
 export const FAIRNESS_LINE = "To keep this fair, the page records when it loses focus and when text is pasted. Only the review team sees this.";

@@ -46,3 +46,7 @@ HANDOFF.md
 
 # visual QA output
 /.qa/
+
+# Kokoro model weights (downloaded by npm run voice:build, never committed)
+/.cache/
+*.onnx

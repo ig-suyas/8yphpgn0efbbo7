@@ -159,6 +159,8 @@ export interface TranscriptItem {
   answerMs: number | null;
   /** Evidence quotes to highlight inside this turn (candidate turns only). */
   highlights: string[];
+  /** Present only on spoken answers: the text is a machine transcript (phase 8). */
+  inputMode?: "voice";
 }
 
 export interface IntegrityItem {

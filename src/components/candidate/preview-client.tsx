@@ -1,9 +1,14 @@
 "use client";
 // DEV ONLY: interactive wrappers that drive the presentational candidate views with fixtures.
 // Nothing here calls an API.
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import type { CandidateTurn } from "@/components/api";
-import { FIXTURE_FOLLOW_UP, FIXTURE_QUESTION } from "./fixtures";
+import { createLevelStore } from "@/components/voice/logic/level";
+import type { MicStatus } from "@/components/voice/logic/mic";
+import { SoundCheckView } from "@/components/voice/sound-check";
+import { useVoiceRoom, type VoiceTurn } from "@/components/voice/use-voice-room";
+import type { VoicePreviewState } from "./preview-states";
+import { FIXTURE_FOLLOW_UP, FIXTURE_INTRO, FIXTURE_QUESTION } from "./fixtures";
 import type { InterviewerState } from "./stage-types";
 import { InterviewRoomView, type RoomNotice, type RoomPhase } from "./room-view";
 import { StartView, type LevelId, type TrackOption } from "./start-view";
@@ -72,5 +77,160 @@ export function StartPreview({ tracks, active = false }: { tracks: TrackOption[]
       onResume={setResumeText}
       onSubmit={(e: FormEvent) => e.preventDefault()}
     />
+  );
+}
+
+// ---------- Voice (phase 8) ----------
+
+const noop = () => {};
+
+export function VoicePreview({ state, turn = FIXTURE_QUESTION, stageAvatar }: { state: VoicePreviewState; turn?: CandidateTurn; stageAvatar?: boolean }) {
+  const [text, setText] = useState("");
+  const level = useMemo(() => createLevelStore(0.42), []);
+  const sc = state.startsWith("soundcheck");
+  const mic: MicStatus =
+    state === "soundcheck"
+      ? "idle"
+      : state === "soundcheck-denied"
+        ? "denied"
+        : state === "voice-nosignal"
+          ? "no_signal"
+          : state === "voice-muted"
+            ? "muted"
+            : state === "voice-lost"
+              ? "lost"
+              : "ready";
+  const voiceTurn: VoiceTurn = state === "voice-speaking" ? "speaking" : state === "voice-listening" || state === "voice-nosignal" || state === "voice-muted" ? "listening" : "idle";
+  const soundCheck = sc ? (
+    <SoundCheckView
+      mic={mic}
+      micLevelValue={0.42}
+      soundTest={state === "soundcheck-ready" ? "played" : "idle"}
+      model={state === "soundcheck-ready" ? { state: "ready", progress: 1 } : { state: "loading", progress: 0.38 }}
+      onAllowMic={noop}
+      onPlayTest={noop}
+      onStart={noop}
+      onBasic={noop}
+      onType={noop}
+    />
+  ) : undefined;
+  return (
+    <InterviewRoomView
+      phase={state === "voice-thinking" ? "sending" : "ready"}
+      message={sc ? FIXTURE_INTRO.message : turn.message}
+      progress={sc ? FIXTURE_INTRO.progress : turn.progress}
+      text={text}
+      notice={null}
+      onTextChange={setText}
+      onSubmit={noop}
+      stageAvatar={stageAvatar}
+      voice={{
+        mode: state === "voice-unsupported" ? "text" : "voice",
+        supported: state !== "voice-unsupported",
+        soundCheck,
+        turn: voiceTurn,
+        playing: state === "voice-speaking",
+        outputLevel: state === "voice-speaking" ? level : undefined,
+        dock: {
+          mic,
+          micLevelValue: state === "voice-listening" ? 0.42 : state === "voice-nosignal" ? 0 : 0.1,
+          notice: state === "voice-failed" ? "send_failed" : null,
+          onDone: noop,
+          onTypeInstead: noop,
+          onListen: noop,
+          onResend: noop,
+        },
+        onUseVoice: noop,
+      }}
+    />
+  );
+}
+
+/**
+ * The real voice controller (mic, end-of-speech, clips, Kokoro, basic voice) with a fake submit, so the
+ * sound check and listening flow can be exercised with a fake microphone. Nothing is uploaded.
+ */
+export function VoiceLivePreview({ stageAvatar }: { stageAvatar?: boolean }) {
+  const script = [FIXTURE_INTRO, FIXTURE_QUESTION, FIXTURE_FOLLOW_UP];
+  const [i, setI] = useState(0);
+  const [turnKey, setTurnKey] = useState(1);
+  const [phase, setPhase] = useState<RoomPhase>("ready");
+  const [text, setText] = useState("");
+  const [answers, setAnswers] = useState(0);
+  const turn = script[Math.min(i, script.length - 1)];
+  const voice = useVoiceRoom({
+    interviewId: "preview-voice-live",
+    message: turn.message,
+    turnKey,
+    ready: phase === "ready",
+    onAnswer: (a) => {
+      setAnswers((n) => n + 1);
+      setPhase("sending");
+      // The recording stays in this tab and is dropped; only its size is exposed for QA.
+      document.body.dataset.lastAnswerBytes = String(a.blob.size);
+      document.body.dataset.lastAnswerType = a.blob.type;
+      setTimeout(() => setPhase("received"), 900);
+      setTimeout(() => {
+        setI((n) => (n + 1) % script.length);
+        setTurnKey((k) => k + 1);
+        setPhase("ready");
+      }, 1600);
+    },
+  });
+  const loading = voice.supported === null;
+  return (
+    <div data-voice-live data-answers={answers} className="flex min-h-0 flex-1 flex-col">
+      <InterviewRoomView
+        phase={loading ? "loading" : phase}
+        message={turn.message}
+        progress={turn.progress}
+        text={text}
+        notice={null}
+        onTextChange={setText}
+        onSubmit={() => {
+          setText("");
+          setI((n) => (n + 1) % script.length);
+          setTurnKey((k) => k + 1);
+        }}
+        stageAvatar={stageAvatar}
+        voice={
+          loading
+            ? undefined
+            : {
+                mode: voice.mode,
+                supported: !!voice.supported,
+                soundCheck:
+                  voice.mode === "voice" && !voice.checked ? (
+                    <SoundCheckView
+                      mic={voice.mic}
+                      micLevel={voice.micLevel}
+                      soundTest={voice.soundTest}
+                      model={voice.model}
+                      basic={voice.basic}
+                      onAllowMic={voice.allowMic}
+                      onPlayTest={voice.playTest}
+                      onStart={() => voice.start(false)}
+                      onBasic={() => voice.start(true)}
+                      onType={voice.typeInstead}
+                    />
+                  ) : undefined,
+                turn: voice.turn,
+                playing: voice.playing,
+                outputLevel: voice.outputLevel,
+                dock: {
+                  mic: voice.mic,
+                  micLevel: voice.micLevel,
+                  notice: null,
+                  announcement: voice.announcement,
+                  onDone: voice.done,
+                  onTypeInstead: voice.typeInstead,
+                  onListen: voice.useVoice,
+                  onResend: noop,
+                },
+                onUseVoice: voice.useVoice,
+              }
+        }
+      />
+    </div>
   );
 }

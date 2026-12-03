@@ -8,7 +8,10 @@
 // - can never change a score. Structurally: scoring only receives a Question and TranscriptTurn[]
 //   ({ role, text, at }), the repo's TurnRecord has no signal fields, and nothing under
 //   src/ai-screening or the scoring code imports this file (a test checks the imports).
-// No camera or microphone is used.
+// Voice answers (phase 8): the microphone is used only to record an answer, which is transcribed and
+// discarded. For voice answers the paste and instant_long_answer rules do not apply (nothing is typed
+// or pasted); focus_lost and long_gap still do. The input mode is decided by the server (which route
+// received the answer), never taken from the client.
 import { z } from "zod";
 
 /** Six hours: the upper bound for any duration the client may report. */
@@ -39,7 +42,10 @@ export const RawSignalsSchema = z.strictObject({
   pasteCount: count,
   pastedChars: chars,
   typedChars: chars,
+  /** Set by the server from the route that received the answer. Absent on answers from before phase 8 (typed). */
+  inputMode: z.enum(["text", "voice"]).optional(),
 });
+export type InputMode = "text" | "voice";
 export type RawSignals = z.infer<typeof RawSignalsSchema>;
 
 export const INTEGRITY_SIGNAL_TYPES = ["focus_lost", "paste", "instant_long_answer", "long_gap"] as const;
@@ -82,6 +88,8 @@ export interface DeriveInput {
   answerChars: number;
   /** Time between the interviewer's prompt and the answer arriving, measured by the server. */
   serverAnswerMs: number | null;
+  /** How the answer arrived (server-decided). Default "text". */
+  inputMode?: InputMode;
 }
 
 const minutes = (n: number) => Math.round(n / 60_000);
@@ -95,6 +103,7 @@ export function deriveIntegrity(input: DeriveInput): IntegritySignal[] {
   const out: IntegritySignal[] = [];
   const s = input.signals;
   const server = input.serverAnswerMs ?? null;
+  const voice = input.inputMode === "voice";
 
   if (s && (s.focusLostCount > 0 || s.focusLostMs > 0)) {
     const away = server === null ? s.focusLostMs : Math.min(s.focusLostMs, server);
@@ -111,7 +120,7 @@ export function deriveIntegrity(input: DeriveInput): IntegritySignal[] {
     });
   }
 
-  if (s && s.pasteCount > 0) {
+  if (s && !voice && s.pasteCount > 0) {
     // Pasted text can be edited away afterwards, so count at most the answer's length.
     const pasted = input.answerChars > 0 ? Math.min(s.pastedChars, input.answerChars) : s.pastedChars;
     const share = input.answerChars > 0 ? pasted / input.answerChars : 0;
@@ -128,7 +137,7 @@ export function deriveIntegrity(input: DeriveInput): IntegritySignal[] {
     });
   }
 
-  if (s) {
+  if (s && !voice) {
     // Text that was not pasted had to be typed (or arrived some other way, e.g. autofill or drag and drop).
     const nonPasted = Math.max(0, input.answerChars - s.pastedChars);
     const elapsed = server === null ? s.answerMs : Math.min(s.answerMs, server);

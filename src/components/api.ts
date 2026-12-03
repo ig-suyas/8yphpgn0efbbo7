@@ -46,6 +46,21 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
   } catch {
     return { ok: false, problem: { status: 0, code: "network", title: "We couldn't reach the server." } };
   }
+  return toResult<T>(res);
+}
+
+/** POST multipart form data (voice answers). The browser sets the boundary header. */
+export async function apiForm<T>(path: string, form: FormData): Promise<ApiResult<T>> {
+  let res: Response;
+  try {
+    res = await fetch(path, { method: "POST", body: form, cache: "no-store" });
+  } catch {
+    return { ok: false, problem: { status: 0, code: "network", title: "We couldn't reach the server." } };
+  }
+  return toResult<T>(res);
+}
+
+async function toResult<T>(res: Response): Promise<ApiResult<T>> {
   const body = await res.json().catch(() => null);
   if (res.ok) return { ok: true, data: body as T };
   return {

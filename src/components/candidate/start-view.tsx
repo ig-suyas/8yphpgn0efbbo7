@@ -37,6 +37,7 @@ function Expect() {
     ["About 30 to 45 minutes", "A conversation of about eight questions, one at a time."],
     ["One continuous session", "It cannot be paused, so start when you have the time."],
     ["A refresh resumes", "If the page reloads, you pick up where you were, draft included."],
+    ["Speak or type", "Your voice is turned into text for the reviewer; the audio is not saved. Typing is always available."],
     ["Your own words", "Accent, grammar and nervousness are not scored. A person reviews every report."],
   ];
   return (

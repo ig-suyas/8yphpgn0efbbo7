@@ -35,6 +35,8 @@ export const LIMITERS = {
   start: new RateLimiter(5, 60 * 60_000),
   /** Answers (each can call the LLM up to three times). */
   answer: new RateLimiter(30, 60_000),
+  /** Voice answers (each is one speech-to-text call, then the same work as a text answer). */
+  answerAudio: new RateLimiter(20, 60_000),
   /** Reads (GET current, also the keep-alive). */
   general: new RateLimiter(120, 60_000),
   /** Anonymous visit pings, per anon id, plus a global cap. */

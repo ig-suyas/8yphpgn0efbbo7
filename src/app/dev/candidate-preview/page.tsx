@@ -11,7 +11,8 @@ import { FIXTURE_CANDIDATE, FIXTURE_DRAFT, FIXTURE_FOLLOW_UP, FIXTURE_INTRO, FIX
 import { LandingView } from "@/components/candidate/landing";
 import { SignInCta } from "@/components/candidate/landing-cta";
 import { CandidateMotion } from "@/components/candidate/motion";
-import { RoomPreview, StartPreview } from "@/components/candidate/preview-client";
+import { RoomPreview, StartPreview, VoiceLivePreview, VoicePreview } from "@/components/candidate/preview-client";
+import { VOICE_PREVIEW_STATES, type VoicePreviewState } from "@/components/candidate/preview-states";
 import { RoomShell } from "@/components/candidate/room-shell";
 import { SignInView } from "@/components/candidate/sign-in-view";
 import { ErrorState, NotFoundState } from "@/components/candidate/states";
@@ -20,7 +21,12 @@ import { startTracks } from "@/app/start/tracks";
 export const instant = false;
 export const metadata: Metadata = { title: "Candidate preview" };
 
-const VIEWS = ["landing", "signin", "start", "resume", "intro", "room", "followup", "thinking", "retry", "trouble", "loading", "ended", "done", "notfound", "error", "avatar"] as const;
+const VIEWS = [
+  "landing", "signin", "start", "resume", "intro", "room", "followup", "thinking", "retry", "trouble", "loading", "ended", "done", "notfound", "error", "avatar",
+  // Phase 8 voice states (static) and the live voice flow with a fake submit.
+  ...VOICE_PREVIEW_STATES,
+  "voice-live",
+] as const;
 type View = (typeof VIEWS)[number];
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -126,6 +132,12 @@ export default async function CandidatePreviewPage({ searchParams }: { searchPar
       break;
     case "error":
       body = <Page signedIn={false}><ErrorState /></Page>;
+      break;
+    case "voice-live":
+      body = <Room><VoiceLivePreview stageAvatar={avatar} /></Room>;
+      break;
+    default:
+      body = <Room><VoicePreview state={view as VoicePreviewState} stageAvatar={avatar} /></Room>;
       break;
   }
   return <CandidateMotion>{body}</CandidateMotion>;

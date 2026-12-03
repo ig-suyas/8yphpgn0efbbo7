@@ -48,10 +48,13 @@ export const StartBodySchema = z.strictObject({
 });
 export type StartBody = z.infer<typeof StartBodySchema>;
 
+/** Longest answer text (typed, or transcribed from voice). */
+export const ANSWER_MAX_CHARS = 6_000;
+
 export const AnswerBodySchema = z.strictObject({
   idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{8,100}$/),
   /** Empty is allowed (it gets a gentle re-ask). Longer than the scorer limit is truncated and flagged. */
-  text: z.string().max(6_000),
+  text: z.string().max(ANSWER_MAX_CHARS),
   /** Advisory integrity data (admin-only once stored). Optional: an answer is never refused for missing it. */
   signals: RawSignalsSchema.optional(),
 });

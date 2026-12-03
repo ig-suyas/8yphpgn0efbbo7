@@ -34,7 +34,7 @@ import {
   type Question,
   type TranscriptTurn,
 } from "@/ai-screening";
-import { deriveIntegrity } from "@/lib/integrity";
+import { deriveIntegrity, type InputMode, type RawSignals } from "@/lib/integrity";
 import { HttpError } from "@/server/http";
 import {
   BANK_CORE_QUESTIONS,
@@ -364,12 +364,32 @@ type Step =
   | { type: "clarification" | "reask" | "followup"; text: string }
   | { type: "close"; reason: "done" | "soft_cap" | "hard_stop" };
 
+export interface SubmitOptions {
+  /** Which route received the answer (server-decided, never from the client). Default "text". */
+  inputMode?: InputMode;
+}
+
+/** The raw signals to store: the client's, with the server-decided input mode. */
+function storedSignals(signals: RawSignals | undefined, inputMode: InputMode, serverAnswerMs: number | null): RawSignals | null {
+  if (signals) return { ...signals, inputMode };
+  if (inputMode === "text") return null;
+  // A voice answer without client data still records that it was spoken (admin transcript label).
+  return { answerMs: serverAnswerMs ?? 0, focusLostCount: 0, focusLostMs: 0, focusEvents: [], pasteCount: 0, pastedChars: 0, typedChars: 0, inputMode };
+}
+
+/**
+ * Save an answer and produce the interviewer's reply. Text answers (POST .../answer) and voice answers
+ * (POST .../answer-audio, after speech-to-text) share this exact pipeline: save, gap check,
+ * interviewer, scoring, idempotency and retry.
+ */
 export async function submitAnswer(
   deps: ServiceDeps,
   userId: string,
   interviewId: string,
   body: AnswerBody,
+  options: SubmitOptions = {},
 ): Promise<CandidateTurn> {
+  const inputMode: InputMode = options.inputMode ?? "text";
   const { repo } = deps;
   const now = nowOf(deps);
   let interview = await loadOwned(repo, userId, interviewId);
@@ -401,13 +421,11 @@ export async function submitAnswer(
     const kind: TurnKind = cls === "repeat" || cls === "moment" ? "clarification" : (answering?.kind ?? "main");
     const promptAt = questionTurns.findLast((t) => t.role === "interviewer")?.createdAt ?? null;
     // Admin-only, advisory. Stored apart from the turn record the flow and scoring read.
+    const serverAnswerMs = promptAt ? Math.max(0, now.getTime() - promptAt.getTime()) : null;
+    const signals = storedSignals(body.signals, inputMode, serverAnswerMs);
     const integrity = {
-      signals: body.signals ?? null,
-      integrity: deriveIntegrity({
-        signals: body.signals ?? null,
-        answerChars: body.text.length,
-        serverAnswerMs: promptAt ? Math.max(0, now.getTime() - promptAt.getTime()) : null,
-      }),
+      signals,
+      integrity: deriveIntegrity({ signals, answerChars: body.text.length, serverAnswerMs, inputMode }),
     };
     const inserted = await repo.insertCandidateTurn(
       { interviewId, questionId, role: "candidate", kind, text: body.text, idempotencyKey: body.idempotencyKey, replyToTurnId: null },

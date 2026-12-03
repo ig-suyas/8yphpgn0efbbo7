@@ -18,10 +18,14 @@
     "db:explain": "node scripts/explain-admin.mjs",
     "qa:admin": "node scripts/admin-visual-qa.mjs",
     "qa:candidate": "node scripts/candidate-visual-qa.mjs",
-    "qa:avatar": "node scripts/avatar-visual-qa.mjs"
+    "qa:avatar": "node scripts/avatar-visual-qa.mjs",
+    "voice:build": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/voice-build.mjs",
+    "size:js": "node scripts/js-size.mjs",
+    "qa:voice": "node scripts/voice-visual-qa.mjs"
   },
   "dependencies": {
     "drizzle-orm": "0.45.4",
+    "kokoro-js": "1.2.1",
     "lucide-react": "1.83.0",
     "motion": "^14.14.0",
     "next": "16.5.0",

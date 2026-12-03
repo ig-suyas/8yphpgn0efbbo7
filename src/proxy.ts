@@ -50,6 +50,6 @@ function decide(req: NextAuthRequest): Response {
 }
 
 export const config = {
-  // Skip Next internals and static files.
-  matcher: ["/((?!_next/static|_next/image|favicon\\.ico|.*\\.(?:png|jpg|jpeg|gif|svg|webp|ico|txt|xml|woff2?|mp3|wav|glb|vrm)$).*)"],
+  // Skip Next internals and static files (incl. the public interviewer voice clips and their manifest).
+  matcher: ["/((?!_next/static|_next/image|voice/|favicon\\.ico|.*\\.(?:png|jpg|jpeg|gif|svg|webp|ico|txt|xml|woff2?|mp3|wav|glb|vrm)$).*)"],
 };

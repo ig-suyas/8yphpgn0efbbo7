@@ -425,6 +425,7 @@ export async function getCandidateDetail(deps: AdminDeps, id: string): Promise<C
       at: t.createdAt.toISOString(),
       answerMs,
       highlights: t.role === "candidate" && t.questionId ? (evidenceOf.get(t.questionId) ?? []) : [],
+      ...(t.role === "candidate" && t.signals?.inputMode === "voice" ? { inputMode: "voice" as const } : {}),
     });
   }
 

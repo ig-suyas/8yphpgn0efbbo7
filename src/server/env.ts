@@ -7,6 +7,8 @@ const ServerEnvSchema = z.object({
   GROQ_BASE_URL: z.url(),
   GROQ_MODEL_CHAT: z.string().min(1),
   GROQ_MODEL_SCORE: z.string().min(1),
+  /** Speech-to-text for voice answers (phase 8). */
+  GROQ_MODEL_STT: z.string().min(1).default("whisper-large-v3-turbo"),
   ADMIN_EMAILS: z.string().default(""),
 });
 export type ServerEnv = z.infer<typeof ServerEnvSchema>;

@@ -2,10 +2,11 @@
 // border, the standard four-color "G" at 20px, Roboto Medium 14px, #1F1F1F text, pill shape) and the demo notice.
 import { Roboto } from "next/font/google";
 import type { ReactNode } from "react";
+import { VOICE_LINE } from "./copy";
 
 const roboto = Roboto({ weight: "500", subsets: ["latin"], display: "swap" });
 
-export const DEMO_NOTICE = "This is a demo. Your name, Google email and answers are stored so the team can review them.";
+export const DEMO_NOTICE = `This is a demo. Your name, Google email and answers are stored so the team can review them. ${VOICE_LINE}`;
 
 function GoogleG() {
   return (
