@@ -20,7 +20,7 @@ async function digestOf(fn: () => unknown): Promise<string> {
 // next/font is a compiler feature; in tests it is a plain stub.
 vi.mock("next/font/google", () => {
   const font = () => ({ className: "font", variable: "--font", style: {} });
-  return { Fraunces: font, Inter: font, Roboto: font };
+  return { Hanken_Grotesk: font, Roboto: font };
 });
 
 /** Pages import server actions, which import Auth.js. Throw if anything reads a session. */

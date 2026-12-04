@@ -27,7 +27,8 @@
     "size:js": "node scripts/js-size.mjs",
     "qa:voice": "node scripts/voice-visual-qa.mjs",
     "sim:interview": "vitest run --config vitest.sim.config.mts",
-    "qa:camera": "node scripts/camera-qa.mjs"
+    "qa:camera": "node scripts/camera-qa.mjs",
+    "qa:landing": "node scripts/landing-qa.mjs"
   },
   "dependencies": {
     "drizzle-orm": "0.45.4",

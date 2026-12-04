@@ -1,23 +1,54 @@
 @import "tailwindcss";
 
-/* Workforce design tokens. Single source of truth for color, type, space, radius, shadow, motion. */
+/*
+ * Workforce design tokens (phase 10A). The single source of truth for colour, type, space, radius,
+ * borders, focus and motion. Flat colours only: no gradient backgrounds, no gradient text, no frosted
+ * glass, no heavy shadows. HANDOFF.md ("Design system") lists the tokens and the shared components.
+ */
 :root {
-  /* Palette */
-  --paper: #f6f3ee;
-  --ink: #10231c;
-  --coral: #ff6b4a;
-  --sage: #dce5dc;
-  --stone: #8a948c;
-  --line: #e3ded5;
+  /* Surfaces and ink */
+  --paper: #f5f3ee; /* the page: warm, paper-like */
+  --paper-raised: #fbfaf7; /* inputs, panels, table wash */
+  --mist: #ebe8e1; /* quiet fills (skeletons, hover rows, chips) */
+  --ink: #161614; /* near-black text and primary buttons: 16.3:1 on paper */
+  --ink-soft: #5b5851; /* secondary text: 6.6:1 on paper */
+  --line: #dcd8cf; /* hairlines and borders */
+  --line-strong: #8a857b; /* input borders, secondary button borders (3.3:1 non-text) */
 
-  /* Derived tints (admin). Text pairs below are checked for WCAG AA. */
-  --ink-soft: #55625a; /* muted text on paper: 5.8:1 */
-  --coral-wash: #fdebe5; /* evidence highlight, in-progress badge */
-  --coral-ink: #a6402a; /* text on coral-wash: 5.4:1 */
-  --sage-ink: #2d4a3a; /* text on sage: 7.6:1 */
-  --stone-wash: #ece8e1; /* abandoned badge, skeletons */
+  /* The one accent: marigold. Fills and marks only; text uses --accent-ink. */
+  --accent: #d9821f;
+  --accent-ink: #8a4c0a; /* accent as text on paper: 6.1:1 */
+  --accent-wash: #f5e5cb; /* highlight behind quotes and evidence */
 
-  /* Motion: one shared easing curve (mirrored in src/lib/motion.ts) */
+  /* Chapter tints for the landing's scroll story (flat, cross-faded with opacity). */
+  --tint-1: #f5f3ee;
+  --tint-2: #efe9dd;
+  --tint-3: #e8ebe3;
+  --tint-4: #e6e8ea;
+
+  /* Status (admin). Text colour on its own wash is AA (>= 5.4:1). */
+  --ok: #2c6644;
+  --ok-wash: #e1ece3;
+  --progress: #2d5680;
+  --progress-wash: #e0e8f1;
+  --warn: #85500a;
+  --warn-wash: #f4e7cf;
+  --danger: #a3261c;
+  --danger-wash: #f5e0dc;
+
+  /* Legacy names still read by pages phase 10B/10C will redesign. Do not use in new code. */
+  --coral: #d9821f;
+  --sage: #e1ece3;
+  --stone: #8b877e;
+  --coral-wash: #f5e5cb;
+  --coral-ink: #8a4c0a;
+  --sage-ink: #2c6644;
+  --stone-wash: #ebe8e1;
+
+  /* Focus: 2px ink ring, 2px away from the element (on ink surfaces the ring is paper). */
+  --focus: #161614;
+
+  /* Motion: one easing curve (mirrored in src/lib/motion.ts) and three durations. */
   --ease-brand: cubic-bezier(0.22, 1, 0.36, 1);
   --duration-fast: 160ms;
   --duration-base: 280ms;
@@ -25,29 +56,74 @@
 }
 
 @theme inline {
-  /* Colors -> bg-paper, text-ink, border-line, ... */
   --color-paper: var(--paper);
+  --color-paper-raised: var(--paper-raised);
+  --color-mist: var(--mist);
   --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-wash: var(--accent-wash);
+  --color-tint-1: var(--tint-1);
+  --color-tint-2: var(--tint-2);
+  --color-tint-3: var(--tint-3);
+  --color-tint-4: var(--tint-4);
+  --color-ok: var(--ok);
+  --color-ok-wash: var(--ok-wash);
+  --color-progress: var(--progress);
+  --color-progress-wash: var(--progress-wash);
+  --color-warn: var(--warn);
+  --color-warn-wash: var(--warn-wash);
+  --color-danger: var(--danger);
+  --color-danger-wash: var(--danger-wash);
+
+  /* Legacy colour utilities (bg-coral, text-sage-ink, ...). */
   --color-coral: var(--coral);
   --color-sage: var(--sage);
   --color-stone: var(--stone);
-  --color-line: var(--line);
-  --color-ink-soft: var(--ink-soft);
   --color-coral-wash: var(--coral-wash);
   --color-coral-ink: var(--coral-ink);
   --color-sage-ink: var(--sage-ink);
   --color-stone-wash: var(--stone-wash);
 
-  /* Fonts -> font-display, font-sans */
-  --font-display: var(--font-fraunces), Georgia, serif;
-  --font-sans: var(--font-inter), system-ui, sans-serif;
+  /* One family: Hanken Grotesk, two weights (400 and 600). font-display is the same face. */
+  --font-sans: var(--font-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-grotesk), ui-sans-serif, system-ui, sans-serif;
 
-  /* Easing -> ease-brand */
   --ease-brand: var(--ease-brand);
 }
 
 @theme {
-  /* Type scale (1.25 ratio, fluid at the top end) */
+  /* Two weights only. "medium" is kept as an alias of the strong weight so older pages stay in family. */
+  --font-weight-normal: 400;
+  --font-weight-medium: 600;
+  --font-weight-semibold: 600;
+
+  /*
+   * Type scale. Display and h2 are fluid; there is a clear jump at every step:
+   * display 44-92 / h2 32-56 / h3 24 / lead 18-20 / body 16-17 / small 14 / caption 13 (never < 12).
+   */
+  --text-display: clamp(2.75rem, 1.45rem + 5.2vw, 5.75rem);
+  --text-display--line-height: 0.98;
+  --text-display--letter-spacing: -0.035em;
+  --text-h2: clamp(2rem, 1.35rem + 2.7vw, 3.5rem);
+  --text-h2--line-height: 1.04;
+  --text-h2--letter-spacing: -0.025em;
+  --text-h3: 1.5rem;
+  --text-h3--line-height: 1.2;
+  --text-h3--letter-spacing: -0.012em;
+  --text-lead: clamp(1.125rem, 1.05rem + 0.35vw, 1.25rem);
+  --text-lead--line-height: 1.5;
+  --text-body: clamp(1rem, 0.97rem + 0.15vw, 1.0625rem);
+  --text-body--line-height: 1.6;
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.45;
+  --text-caption: 0.8125rem;
+  --text-caption--line-height: 1.4;
+
+  /* Older steps (still used by admin and candidate pages until 10B/10C). */
   --text-xs: 0.75rem;
   --text-xs--line-height: 1.1rem;
   --text-sm: 0.875rem;
@@ -67,26 +143,35 @@
   --text-5xl: clamp(3.052rem, 2rem + 4.4vw, 5.96rem);
   --text-5xl--line-height: 1;
 
-  /* Spacing: 4px base unit (p-1 = 4px, p-2 = 8px, ...) */
+  /* Spacing: one 4px unit (p-1 = 4px). Layout steps use multiples of 8px (2, 4, 6, 8, 12, 16, 24, 32). */
   --spacing: 0.25rem;
 
-  /* Radius */
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 16px;
-  --radius-xl: 24px;
+  /* Radius: controls 8px, panels 14px, small marks 4px; pills only for badges and toggles. */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
   --radius-pill: 999px;
 
-  /* Shadows: warm, low, tinted with ink rather than pure black */
-  --shadow-sm: 0 1px 2px rgb(16 35 28 / 0.06);
-  --shadow-md: 0 2px 6px rgb(16 35 28 / 0.06), 0 8px 24px rgb(16 35 28 / 0.06);
-  --shadow-lg: 0 4px 12px rgb(16 35 28 / 0.08), 0 24px 48px rgb(16 35 28 / 0.1);
+  /* Shadows: only for floating things (menus, dialogs, toasts). Low and soft. */
+  --shadow-sm: 0 1px 2px rgb(22 22 20 / 0.06);
+  --shadow-md: 0 1px 2px rgb(22 22 20 / 0.05), 0 6px 16px rgb(22 22 20 / 0.06);
+  --shadow-lg: 0 2px 6px rgb(22 22 20 / 0.06), 0 16px 36px rgb(22 22 20 / 0.08);
+}
+
+/* Focus ring: one rule for every interactive element. */
+@utility focus-ring {
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
 }
 
 body {
   background: var(--paper);
   color: var(--ink);
   font-family: var(--font-sans);
+  font-feature-settings: "ss01", "cv11";
 }
 
 h1,
@@ -94,11 +179,12 @@ h2,
 h3,
 h4 {
   font-family: var(--font-display);
+  text-wrap: balance;
 }
 
 ::selection {
-  background: var(--coral);
-  color: var(--paper);
+  background: var(--accent-wash);
+  color: var(--ink);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -110,25 +196,25 @@ h4 {
   }
 }
 
-/* Admin: tabular numerals and print. */
 .tnum {
   font-variant-numeric: tabular-nums;
 }
 
-@keyframes wf-shimmer {
-  from {
-    background-position: 100% 0;
+/* Skeletons: a flat fill that breathes (opacity only). */
+@keyframes wf-breathe {
+  0%,
+  100% {
+    opacity: 1;
   }
-  to {
-    background-position: -100% 0;
+  50% {
+    opacity: 0.55;
   }
 }
 
 .skeleton {
-  background: linear-gradient(90deg, var(--stone-wash) 0%, #f3f0ea 50%, var(--stone-wash) 100%);
-  background-size: 200% 100%;
-  animation: wf-shimmer 1.6s var(--ease-brand) infinite;
+  background: var(--mist);
   border-radius: var(--radius-sm);
+  animation: wf-breathe 1.6s var(--ease-brand) infinite;
 }
 
 @media print {
@@ -152,7 +238,7 @@ h4 {
     text-decoration: none;
   }
   mark {
-    background: #fdebe5 !important;
+    background: var(--accent-wash) !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -161,7 +247,6 @@ h4 {
   }
 }
 
-/* Candidate pages: a quiet fade on arrival (the shared curve; off under reduced motion). */
 @keyframes wf-fade-in {
   from {
     opacity: 0;
@@ -175,7 +260,7 @@ h4 {
   animation: wf-fade-in var(--duration-slow) var(--ease-brand) both;
 }
 
-/* The primary button inverted for the ink call-to-action band on the landing page. */
+/* Legacy: the primary button inverted on an ink band (candidate pages until 10B). */
 .cta-on-ink .bg-ink {
   background-color: var(--paper);
   color: var(--ink);
@@ -184,22 +269,10 @@ h4 {
   background-color: #fff;
 }
 .cta-on-ink .bg-ink\/85 {
-  background-color: rgb(246 243 238 / 0.85);
-}
-.cta-on-ink .text-coral {
-  color: #c4462a;
+  background-color: rgb(245 243 238 / 0.85);
 }
 
-html {
-  scroll-behavior: smooth;
-}
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
-}
-
-/* Interviewer avatar stage: the bust fades into the page well above the stomach. */
+/* Interviewer avatar stage: the bust fades into the page well above the stomach (a mask, not a fill). */
 .avatar-fade {
   -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 68%, transparent 96%);
   mask-image: linear-gradient(to bottom, #000 0%, #000 68%, transparent 96%);

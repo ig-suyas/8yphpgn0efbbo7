@@ -8,8 +8,7 @@ import { AvatarLab } from "@/components/candidate/avatar-lab";
 import { secondaryCta, SiteFooter, SiteHeader, SignInLink } from "@/components/candidate/chrome";
 import { EndScreen } from "@/components/candidate/end-screen";
 import { FIXTURE_CANDIDATE, FIXTURE_DRAFT, FIXTURE_FOLLOW_UP, FIXTURE_INTRO, FIXTURE_QUESTION } from "@/components/candidate/fixtures";
-import { LandingView } from "@/components/candidate/landing";
-import { SignInCta } from "@/components/candidate/landing-cta";
+import { LandingPage } from "@/components/landing/landing-page";
 import { CandidateMotion } from "@/components/candidate/motion";
 import { RoomPreview, StartPreview, VoiceLivePreview, VoicePreview } from "@/components/candidate/preview-client";
 import { VOICE_PREVIEW_STATES, type VoicePreviewState } from "@/components/candidate/preview-states";
@@ -17,6 +16,7 @@ import { RoomShell } from "@/components/candidate/room-shell";
 import { SignInView } from "@/components/candidate/sign-in-view";
 import { ErrorState, NotFoundState } from "@/components/candidate/states";
 import { startTracks } from "@/app/start/tracks";
+import "@/app/landing.css";
 
 export const instant = false;
 export const metadata: Metadata = { title: "Candidate preview" };
@@ -68,11 +68,8 @@ export default async function CandidatePreviewPage({ searchParams }: { searchPar
   let body: React.ReactNode;
   switch (view) {
     case "landing":
-      body = (
-        <Page signedIn={false}>
-          <LandingView cta={<SignInCta />} />
-        </Page>
-      );
+      // The new landing, signed out. ?intro=on adds the glass intro.
+      body = <LandingPage live={false} intro={sp.intro === "on"} />;
       break;
     case "signin":
       body = (

@@ -3,13 +3,13 @@
 // Brand colors mirror the CSS tokens in src/app/globals.css (a test keeps them in sync).
 
 export const BRAND = {
-  paper: "#f6f3ee",
-  ink: "#10231c",
-  coral: "#ff6b4a",
-  sage: "#dce5dc",
-  stone: "#8a948c",
-  sageInk: "#2d4a3a",
-  coralInk: "#a6402a",
+  paper: "#f5f3ee",
+  ink: "#161614",
+  coral: "#d9821f", // the accent (marigold) since phase 10A; the token keeps its old name
+  sage: "#e1ece3",
+  stone: "#8b877e",
+  sageInk: "#2c6644",
+  coralInk: "#8a4c0a",
 } as const;
 
 export type HairStyle = "bob" | "bun" | "ponytail";

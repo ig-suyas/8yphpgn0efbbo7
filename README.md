@@ -25,6 +25,7 @@ npm run dev
 | `npm run db:check` | Connection, tables with RLS on and 0 policies, expected columns | `DATABASE_URL` |
 | `npm run security:bundle` | Looks for server secrets in everything the browser can download | a build |
 | `npm run qa:smoke` | Browser smoke on the production build, **no screenshots**: headers and cookies; "Continue with Google" leaves for Google under the CSP, with and without scripts (the test browser cannot reach Google); pages at 1440/768/390 (no horizontal scroll, nothing cut off or overlapping, no console or CSP errors, contrast, touch targets, labels, keyboard focus); the sound check with a fake microphone and the in-browser voice. Also the admin password gate (password page, wrong and right password, cookie flags, sign out, audit rows). Starts its own server with a throwaway auth secret and fake users that it removes. `-- --only=security\|admin\|pages\|soundcheck` | a build, `DATABASE_URL`, `PW_EXECUTABLE` if Playwright's browser is missing |
+| `npm run qa:landing` | The landing and its glass intro in a real browser: the intro breaks on click, tap, touch-move, wheel, Enter/Space/ArrowDown and after 10 s; the overlay leaves the DOM and the page scrolls; no console errors; CLS near 0; reduced motion (300 ms fade, static chapters); no JavaScript (no glass, real site); the pinned chapters fit the stage at 1440/1366/768/390; header dropdown and phone menu from the keyboard. Saves shatter frames at 0/200/600/1200 ms to `.qa/landing/`. `BASE_URL` (default `http://localhost:3000`), `SKIP_AUTO=1` skips the 10 s run. | a running app, `PW_EXECUTABLE` if Playwright's browser is missing |
 | `npm run qa:camera` | The camera self-view in the real room with Chromium's fake camera and microphone, **no screenshots**: off by default, on in the sound check (mirrored, muted, inline), layout at 1440/768/390, off/on from the bottom bar, unplugged, captions under reduced motion, Leave stops every track; camera busy / missing / denied; no request carries video, the recorder only gets audio, no canvas or frame capture. No model or speech-to-text call. | a build, `DATABASE_URL`, `PW_EXECUTABLE` if Playwright's browser is missing |
 | `npm run size:js` | First-load JavaScript per page | a build |
 | `npm audit` | Dependency advisories | |
@@ -153,6 +154,7 @@ Integrity signals (admin-only, advisory): per answer the page records time to an
 - `npm run qa:candidate` – the same for the candidate pages via `/dev/candidate-preview` into `.qa/candidate/`, plus room checks (no history or score words, the answer button locks, Ctrl+Enter sends), the account menu and a reduced-motion pass
 - `npm run qa:avatar` – the 3D interviewer avatar via `/dev/candidate-preview?view=avatar&pose=...&freeze=1`: every pose (states, mouth levels, gestures, expressions, blink, reduced motion, config variants) at 1440/768/390 px into `.qa/avatar/` with one contact sheet per width, plus the room with `?avatar=on` and the DOM checks. Uses SwiftShader software GL, so it runs headless
 - `npm run qa:voice` – voice mode via `/dev/candidate-preview`: every voice state (sound check, mic problems, speaking, listening, thinking, failed send) at 1440/768/390 px into `.qa/voice/` with the DOM checks and a "nothing said is shown" check, then the live flow with Chromium's fake microphone (`--use-fake-device-for-media-stream`, `--use-fake-ui-for-media-stream`, `--use-file-for-fake-audio-capture=.qa/voice/fake-mic.wav`). `MODEL=1` also waits for the in-browser Kokoro model
+- `npm run qa:landing` – landing and glass-intro QA (see Run, test and QA)
 - `npm run qa:camera` – camera self-view QA with fake devices, no screenshots (see Run, test and QA)
 - `npm run voice:build` – pre-generates the interviewer's voice clips into `public/voice/` (see Voice)
 - `npm run size:js` – first-load JS (gzip) of `/`, `/sign-in`, `/start` and `/interview` after `npm run build`
@@ -186,7 +188,7 @@ Use fake answers only. Run `npm run dev`, open http://localhost:3000.
 
 Use a fake identity and fake answers. Try it once on a laptop and once on a phone.
 
-1. Landing, signed out: `/` reveals the hero once, "How it works", "What a reviewer sees", fairness and tracks reveal as you scroll; the call to action says "Sign in to begin". View source: `<meta name="robots" content="noindex, nofollow, ...">`. `curl -I http://localhost:3000/` shows `X-Robots-Tag: noindex, nofollow, noarchive`; `/robots.txt` disallows `/`.
+1. Landing, signed out: `/` opens on a picture of the earlier landing; a tap, click, scroll or key (or 10 s) breaks it like glass and the new hero rises in (every visit). Then the four pinned "How it works" chapters, "What your team sees" and "Privacy and fairness"; the call to action says "Try the interview" and goes to sign-in. View source: `<meta name="robots" content="noindex, nofollow, ...">`. `curl -I http://localhost:3000/` shows `X-Robots-Tag: noindex, nofollow, noarchive`; `/robots.txt` disallows `/`.
 2. Sign-in: one "Continue with Google" button and the demo notice. After Google, you land on `/start`; `/` now says "Start interview" and the header shows your account menu (admins also see "Admin").
 3. Start: six tracks (no DSA), a level control, the resume box (required only for Resume-based), "What to expect" with the fairness line. Start a Front-end, Junior interview.
 4. Interview, desktop: the interviewer presence on the left, the current message on the right with "Introduction" then "Question n of 8" (dots plus text, no timer). Ctrl/Cmd+Enter sends; the button locks after one click; the box clears and "Got it." shows while the interviewer thinks. No history, no scores, no red anywhere.
@@ -203,7 +205,7 @@ Use a fake identity and fake answers. Try it once on a laptop and once on a phon
 
 ## Design tokens
 
-Defined in `src/app/globals.css` (colors, type scale, spacing, radius, shadows, easing) and mirrored for motion in `src/lib/motion.ts`.
+Defined in `src/app/globals.css` (colors, type scale, spacing, radius, focus, shadows, easing) and mirrored for motion in `src/lib/motion.ts`. One font: Hanken Grotesk 400/600 (`next/font`). Shared components for every page live in `src/components/ui/` (button, input, field, badge, table, dialog, toast, skeleton, empty state). The landing (`src/components/landing/`) has its own stylesheet, `src/app/landing.css`.
 
 ## Interviewer avatar (optional, phase 7)
 

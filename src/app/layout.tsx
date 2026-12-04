@@ -1,26 +1,22 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, Inter } from "next/font/google";
+import { Hanken_Grotesk } from "next/font/google";
 import { Suspense } from "react";
 import { VisitPing } from "@/components/visit-ping";
-import { ROBOTS } from "@/lib/site";
+import { ROBOTS, SITE_DESCRIPTION, SITE_NAME } from "@/lib/site";
 import "./globals.css";
 
-const fraunces = Fraunces({
-  variable: "--font-fraunces",
+// One grotesque family, two weights (400 regular, 600 strong).
+const grotesk = Hanken_Grotesk({
+  variable: "--font-grotesk",
   subsets: ["latin"],
-  display: "swap",
-});
-
-const inter = Inter({
-  variable: "--font-inter",
-  subsets: ["latin"],
+  weight: ["400", "600"],
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: { default: "Workforce", template: "%s · Workforce" },
-  description: "A private demo of an AI screening interview. The interviewer is an AI; a person reviews every report.",
-  applicationName: "Workforce",
+  title: { default: SITE_NAME, template: `%s · ${SITE_NAME}` },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
   // Private demo: never indexed or followed (also the X-Robots-Tag header and robots.txt).
   robots: ROBOTS,
   referrer: "strict-origin-when-cross-origin",
@@ -28,7 +24,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f6f3ee",
+  themeColor: "#f5f3ee",
   colorScheme: "light",
   width: "device-width",
   initialScale: 1,
@@ -38,10 +34,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="en"
-      className={`${fraunces.variable} ${inter.variable} h-full antialiased`}
-    >
+    <html lang="en" className={`${grotesk.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col bg-paper text-ink">
         {children}
         <Suspense fallback={null}>
