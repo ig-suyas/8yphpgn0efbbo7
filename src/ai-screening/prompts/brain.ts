@@ -153,9 +153,16 @@ export interface BrainPromptInput {
   context?: string;
   /** This question's turns, already sanitized. */
   transcript: TranscriptTurn[];
+  /** The current / next question was prepared from the candidate's own words: send it as data. */
+  tailored?: boolean;
+  nextTailored?: boolean;
 }
 
 const difficultyWord = (d: number) => (d >= 2 ? "raised two notches" : d === 1 ? "raised one notch" : d === 0 ? "as planned" : d === -1 ? "eased one notch" : "eased two notches");
+
+/** The reference points of a tailored question, as one data block. */
+const wrapTailoredPoints = (input: Pick<BrainPromptInput, "keyPoints" | "criteria">) =>
+  wrapCandidateData([...input.keyPoints, ...(input.criteria.length ? [`Criteria: ${input.criteria.join("; ")}`] : [])].map((k) => `- ${k}`).join("\n"));
 
 export function buildBrainMessages(input: BrainPromptInput): ChatMessage[] {
   const transcript = input.transcript.length
@@ -167,6 +174,8 @@ export function buildBrainMessages(input: BrainPromptInput): ChatMessage[] {
     ...input.keyPoints.map((k) => `- ${escapeDelimiters(k)}`),
     ...(input.criteria.length ? [`- Criteria: ${input.criteria.map(escapeDelimiters).join("; ")}`] : []),
   ];
+  const block = (text: string, asData?: boolean) => (asData ? wrapCandidateData(text) : escapeDelimiters(text));
+  const pointsText = !points.length ? "(none: this part is not scored)" : input.tailored ? wrapTailoredPoints(input) : points.join("\n");
   return [
     { role: "system", content: SYSTEM },
     {
@@ -176,9 +185,9 @@ export function buildBrainMessages(input: BrainPromptInput): ChatMessage[] {
         level: input.level,
         stage: input.stage,
         task: BRAIN_TASKS[input.mode],
-        question: escapeDelimiters(input.questionText),
-        points: points.length ? points.join("\n") : "(none: this part is not scored)",
-        next: input.nextQuestion ? escapeDelimiters(input.nextQuestion) : "(none)",
+        question: block(input.questionText, input.tailored),
+        points: pointsText,
+        next: input.nextQuestion ? block(input.nextQuestion, input.nextTailored) : "(none)",
         used: String(input.followUpsUsed),
         budget: String(input.followUpBudget),
         budgetNote: input.budgetNote,

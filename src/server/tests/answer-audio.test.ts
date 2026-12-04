@@ -598,12 +598,12 @@ describe("hallucination guard and recognition hint", () => {
 });
 
 describe("scorer prompt and integrity for voice", () => {
-  it("the scorer reads speech-to-text for meaning and never penalizes odd words (scorer-v2)", () => {
+  it("the scorer reads speech-to-text for meaning and never penalizes odd words (since scorer-v2)", () => {
     const system = buildScorerMessages({ level: "junior", questionText: "Q", rubric: [{ criterion: "c", description: "d", weight: 1 }], keyPoints: [], transcript: [] })[0].content;
     expect(system).toContain("Voice answers are machine speech-to-text and may contain recognition errors");
     expect(system).toContain("read for meaning and never penalize odd words");
-    expect(SCORER_PROMPT.version).toBe("scorer-v2");
-    expect(PROMPTS.scorer.version).toBe("scorer-v2");
+    expect(SCORER_PROMPT.version).toBe("scorer-v3");
+    expect(PROMPTS.scorer.version).toBe("scorer-v3");
   });
 
   it("voice answers skip paste and instant_long_answer, keep focus_lost and long_gap", () => {

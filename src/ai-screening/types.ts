@@ -26,6 +26,9 @@ export const QuestionSchema = z.object({
 });
 /** Parsed question (defaulted fields always present). */
 export type Question = z.infer<typeof QuestionSchema>;
+
+/** Written for one candidate from their own words (tailored, or a resume template filled from their CV). */
+export const isTailoredQuestion = (q: { id: string; requiresResume: boolean }) => q.id.startsWith("gen-") || q.requiresResume;
 /** Question as written in a bank file (defaulted fields optional). */
 export type QuestionInput = z.input<typeof QuestionSchema>;
 

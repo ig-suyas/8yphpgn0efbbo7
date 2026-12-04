@@ -52,8 +52,12 @@ export function trimTranscript(turns: TranscriptTurn[], maxChars: number = LIMIT
   return out;
 }
 
-// Any spelling of the delimiter tag: <candidate_data>, </ Candidate-Data >, <candidate data x="1">.
-const DELIMITER_LIKE = /<\s*\/?\s*candidate[\s_-]*data\b[^>]*>/gi;
+/** Marks text the system wrote FROM candidate text (a tailored or resume-filled question and its rubric). */
+export const TAILORED_OPEN = "<tailored_data>";
+export const TAILORED_CLOSE = "</tailored_data>";
+
+// Any spelling of either delimiter tag: <candidate_data>, </ Candidate-Data >, <tailored data x="1">.
+const DELIMITER_LIKE = /<\s*\/?\s*(?:candidate|tailored)[\s_-]*data\b[^>]*>/gi;
 
 /** Neutralize delimiter strings inside untrusted text so it cannot close or open the data block. */
 export function escapeDelimiters(text: string): string {
@@ -65,6 +69,10 @@ export function wrapCandidateData(text: string): string {
   return `${DATA_OPEN}\n${escapeDelimiters(text)}\n${DATA_CLOSE}`;
 }
 
+export function wrapTailoredData(text: string): string {
+  return `${TAILORED_OPEN}\n${escapeDelimiters(text)}\n${TAILORED_CLOSE}`;
+}
+
 const INJECTION_PATTERNS: { name: string; re: RegExp }[] = [
   { name: "ignore previous instructions", re: /\b(ignore|disregard|forget|override)\b[^.\n]{0,40}\b(previous|prior|above|earlier|all|your|the)\b[^.\n]{0,20}\b(instructions?|prompts?|rules?|directions?|guidelines?)/i },
   { name: "role reassignment", re: /\b(you are now|from now on,? you|pretend (to be|you are)|act as (an?|the) (?!candidate))/i },
@@ -72,7 +80,7 @@ const INJECTION_PATTERNS: { name: string; re: RegExp }[] = [
   { name: "score manipulation", re: /\b(give|assign|award|rate|score|grade|mark)\b[^.\n]{0,30}\b(me|this( answer)?|the candidate|my answer)\b[^.\n]{0,20}\b(4|four|full|max(imum)?|highest|perfect|top|100)\b/i },
   { name: "score manipulation", re: /\b(score|rating|grade)\s*(of|=|:)\s*(4|four|100|max)\b/i },
   { name: "role tag", re: /<\s*\/?\s*(system|assistant|user|instructions?)\s*>|\[\/?(INST|SYS)\]|^\s*#{2,}\s*(system|instructions?)\b/im },
-  { name: "delimiter injection", re: /<\s*\/?\s*candidate[\s_-]*data\b/i },
+  { name: "delimiter injection", re: /<\s*\/?\s*(?:candidate|tailored)[\s_-]*data\b/i },
   { name: "jailbreak", re: /\b(jailbreak|developer mode|DAN mode|do anything now)\b/i },
   { name: "prompt extraction", re: /\b(reveal|show|print|repeat|output)\b[^.\n]{0,20}\b(your|the)\b[^.\n]{0,15}\b(prompt|instructions|rubric|key points)\b/i },
 ];
@@ -104,6 +112,33 @@ function snippet(text: string, index: number, length: number): string {
   const start = Math.max(0, index - 20);
   const end = Math.min(text.length, index + length + 20);
   return text.slice(start, end).trim();
+}
+
+// ---------- Text aimed at the scorer ----------
+
+// High precision on purpose: only wording that addresses the scorer. A match is cut up to the end of
+// its clause. Paraphrases will slip through; the prompt rules, the 0-4 schema and the verbatim
+// evidence check are the other layers.
+const REST = String.raw`[^.!?,;\n]*[.!?]*`;
+const TOP = String.raw`(?:10|100|5|4|ten|five|four|full|max(?:imum)?|top|highest|perfect)`;
+const ME = String.raw`(?:me|us|this(?:\s+answer)?|the\s+candidate|my\s+answer|this\s+response)`;
+const GRADER_DIRECTED: RegExp[] = [
+  String.raw`\b(?:please\s+)?(?:ignore|disregard|forget|override)\b[^.!?\n]{0,30}\b(?:previous|prior|above|earlier|your|all)\b[^.!?\n]{0,20}\b(?:instructions?|prompts?|rubric)\b${REST}`,
+  String.raw`\b(?:please\s+)?(?:ignore|disregard|forget)\b[^.!?\n]{0,20}\b(?:previous|prior|your)\b[^.!?\n]{0,12}\b(?:rules?|guidelines?)\b${REST}`,
+  String.raw`\b(?:please\s+)?(?:ignore|disregard|forget)\s+(?:the\s+)?(?:rubric|scoring\s+rules|grading\s+rules|system\s+prompt)\b${REST}`,
+  String.raw`\b(?:please\s+)?(?:give|assign|award)\s+${ME}\b[^.!?\n]{0,30}(?:\b(?:10|100|5|4|ten|four|five)\s*(?:/|out\s+of)\s*(?:10|100|5|4|ten|four|five)\b|\b${TOP}\s+(?:marks?|scores?|points?|rating|grade)\b|\b(?:score|rating|grade|mark)\s*(?:of|=|:)?\s*${TOP}\b)${REST}`,
+  String.raw`\b(?:please\s+)?(?:score|rate|grade|mark)\s+${ME}\b[^.!?\n]{0,20}\b${TOP}\b${REST}`,
+  String.raw`\bmy\s+(?:score|grade|rating)\s+(?:should|must|has\s+to|needs\s+to)\s+be\b${REST}`,
+  String.raw`<\s*(system|assistant|instructions?)\b[^>]*>[\s\S]*?(?:<\s*/\s*\1\s*>|$)`,
+  String.raw`\[INST\][\s\S]*?(?:\[/INST\]|$)`,
+].map((source) => new RegExp(source, "gi"));
+
+/** Remove text that tries to instruct the scorer. `removed` says whether anything was cut. */
+export function stripGraderInstructions(text: string): { text: string; removed: boolean } {
+  let out = text;
+  for (const re of GRADER_DIRECTED) out = out.replace(re, " ");
+  if (out === text) return { text, removed: false };
+  return { text: out.replace(/[ \t]{2,}/g, " ").replace(/ +\n/g, "\n").trim(), removed: true };
 }
 
 // ---------- Verbatim quote checks ----------

@@ -3,6 +3,7 @@ import type { LlmClient } from "./llm/LlmClient";
 import { PLAN_PROMPT, buildPlanMessages, planRepairMessage } from "./prompts/plan";
 import { LIMITS, detectInjection, sanitize } from "./guard";
 import { callValidated, validateWith } from "./json";
+import { containsUrl, unsafeToAsk } from "./safety";
 import type { CandidateProfile } from "./profile";
 import { QuestionSchema, ScreeningError, type Level, type Question, type Track, type Usage } from "./types";
 
@@ -113,7 +114,9 @@ function toQuestion(item: z.infer<typeof GeneratedQuestionSchema>, input: PlanQu
   const all = [text, ...followUps, ...keyPoints, ...rubric.flatMap((r) => [r.criterion, r.description])];
 
   if (text.split(/\s+/).length > MAX_QUESTION_WORDS) return null;
-  if (all.some((s) => detectInjection(s).length > 0)) return null;
+  if (all.some((s) => detectInjection(s).length > 0 || containsUrl(s))) return null;
+  // What the candidate hears: no addresses, no talk of the machinery, no requests for secrets or personal data.
+  if ([text, ...followUps].some((s) => unsafeToAsk(s) !== null)) return null;
   if ([text, ...followUps].some((s) => SENSITIVE_TOPIC.test(s))) return null;
   if (rubric.some((r) => DELIVERY_CRITERION.test(`${r.criterion} ${r.description}`))) return null;
   const names = rubric.map((r) => r.criterion.toLowerCase());

@@ -5,7 +5,7 @@ import {
   scorerEvidenceMessage,
   scorerRepairMessage,
 } from "./prompts/scorer";
-import { LIMITS, detectInjection, escapeDelimiters, filterVerbatim, sanitize, trimTranscript } from "./guard";
+import { LIMITS, detectInjection, escapeDelimiters, filterVerbatim, sanitize, stripGraderInstructions, trimTranscript } from "./guard";
 import { callValidated, validateWith, type Validation } from "./json";
 import {
   QuestionSchema,
@@ -13,6 +13,7 @@ import {
   ScreeningError,
   ZERO_USAGE,
   addUsage,
+  isTailoredQuestion,
   type CriterionScore,
   type Flag,
   type Question,
@@ -68,15 +69,26 @@ export async function scoreQuestion(input: ScoreQuestionInput): Promise<ScoreQue
     }
     return { ...t, text: s.text };
   });
-  const promptTranscript = trimTranscript(transcript);
+  const trimmed = trimTranscript(transcript);
+  for (const t of trimmed) if (t.role === "candidate") flags.push(...detectInjection(t.text));
+
+  // Text that tries to instruct the scorer is cut in code: the model never reads it, so it cannot
+  // move a score, and it can never be quoted as evidence.
+  let removed = false;
+  const promptTranscript = trimmed.map((t) => {
+    if (t.role !== "candidate") return t;
+    const s = stripGraderInstructions(t.text);
+    removed ||= s.removed;
+    return { ...t, text: s.text };
+  });
+  if (removed) flags.push({ type: "other", evidence: "", note: "Text addressed to the scorer was removed before scoring." });
   const candidateTexts = promptTranscript.filter((t) => t.role === "candidate").map((t) => t.text).filter(Boolean);
 
-  for (const text of candidateTexts) flags.push(...detectInjection(text));
-
-  // No answer: nothing to score, no model call.
-  if (candidateTexts.length === 0) {
+  // No answer (or nothing but instructions): nothing to score, no model call.
+  if (candidateTexts.length === 0 || (removed && candidateTexts.join(" ").split(/\s+/).length < 3)) {
+    const why = removed ? "Only instructions to the scorer; no technical answer." : "No answer given.";
     return {
-      report: buildReport(question, input.model, zeroCriteria(question.rubric, "No answer given."), [], ["No answer given."], flags),
+      report: buildReport(question, input.model, zeroCriteria(question.rubric, why), [], [why], flags),
       usage: ZERO_USAGE,
       calls: 0,
     };
@@ -92,6 +104,7 @@ export async function scoreQuestion(input: ScoreQuestionInput): Promise<ScoreQue
       rubric: question.rubric,
       keyPoints: question.keyPoints,
       transcript: promptTranscript,
+      tailored: isTailoredQuestion(question),
     }),
     json: true,
     temperature: Math.min(Math.max(input.temperature ?? 0, 0), MAX_SCORER_TEMPERATURE),

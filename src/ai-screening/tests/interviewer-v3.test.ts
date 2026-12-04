@@ -24,7 +24,7 @@ describe("interviewer prompt version and hash", () => {
   it("pins every prompt version and hash (a text change must bump the version)", () => {
     expect(Object.fromEntries(Object.entries(PROMPTS).map(([k, p]) => [k, `${p.version} ${p.hash}`]))).toEqual({
       interviewer: "interviewer-v3 8d4f567cbc06dfb474e181dcfeb18acb10ab6417ff65a55c3cc7b3b42f177b11",
-      scorer: "scorer-v2 cb34ffc01489a4799d50db2591689b8820b6ad8b540a3822bca0ae099fba14b9",
+      scorer: "scorer-v3 423600f0ba4c1d258466d66db0e4c2dd1498c6bc336a108a383a7a4d03aed9da",
       probe: "probe-v2 e883e271b7667cec02f9d6e9486bff76a27c54f7e9217c7bfe91701617acc7aa",
       resume: "resume-claims-v1 7f97bebcfb28c618a987d1bcdfd68b86a893833d690a6a9cc5f9135a98fa7d64",
       profile: "profile-v1 1c63b9f12bfe07ecca6ab31a2b030f7d86025403b498d962dd467a0883edd3f2",

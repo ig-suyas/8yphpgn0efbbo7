@@ -4,6 +4,7 @@ import { RESUME_PROMPT, buildResumeMessages, resumeRepairMessage } from "./promp
 import { LIMITS, detectInjection, sanitize } from "./guard";
 import { callValidated, validateWith } from "./json";
 import { RESUME_VALUE_CHARS } from "./bank";
+import { asksForPrivateData, stripUrls } from "./safety";
 import { ScreeningError, type Usage } from "./types";
 
 export const MAX_RESUME_CLAIMS = 3;
@@ -71,7 +72,8 @@ export async function extractResumeClaims(input: ExtractResumeClaimsInput): Prom
     const claim = cleanValue(item.claim);
     const project = item.project ? cleanValue(item.project) : "";
     if (!claim) continue;
-    if (detectInjection(claim).length || (project && detectInjection(project).length)) continue;
+    // Claims end up inside spoken questions.
+    if ([claim, project].some((v) => v && (detectInjection(v).length || asksForPrivateData(v)))) continue;
     const key = claim.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
@@ -82,8 +84,8 @@ export async function extractResumeClaims(input: ExtractResumeClaimsInput): Prom
 }
 
 function cleanValue(value: string): string {
-  return sanitize(value, 500)
-    .text.replace(/<[/!]?[a-z][^<>]*>/gi, " ")
+  return stripUrls(sanitize(value, 500).text)
+    .replace(/<[/!]?[a-z][^<>]*>/gi, " ")
     .replace(/[{}]/g, "")
     .replace(/\s+/g, " ")
     .trim()

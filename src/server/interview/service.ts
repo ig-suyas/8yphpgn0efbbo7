@@ -27,6 +27,7 @@ import {
   getQuestionById,
   getTrack,
   isGeneratedQuestionId,
+  isTailoredQuestion,
   pickQuestions,
   planQuestions,
   profileText,
@@ -708,6 +709,8 @@ interface BrainArgs {
   questionText: string;
   allowed: BrainDecision[];
   nextQuestion: string | null;
+  /** The next question was prepared from the candidate's own words. */
+  nextTailored?: boolean;
   used: number;
   budget: number;
   note: string;
@@ -743,6 +746,8 @@ async function brain(c: Ctx, a: BrainArgs): Promise<BrainResult | null> {
     keyPoints: isScored ? c.question.keyPoints : [],
     criteria: isScored ? c.question.rubric.map((r) => r.criterion) : [],
     nextQuestion: a.nextQuestion,
+    tailored: isTailoredQuestion(c.question),
+    nextTailored: a.nextTailored,
     followUpsUsed: a.used,
     followUpBudget: a.budget,
     budgetNote: a.note,
@@ -958,6 +963,7 @@ async function coreStep(c: Ctx): Promise<Outcome> {
     questionText: prompt,
     allowed,
     nextQuestion: next.text,
+    nextTailored: isTailoredId(c.interview.questionIds[next.index]),
     used,
     budget: budget.budget,
     note: longAnswerNote(c, budget.note),
@@ -992,6 +998,9 @@ async function coreStep(c: Ctx): Promise<Outcome> {
   }
   return closeQuestion(c, c.reply.sentences.length ? null : bridge(index), { ...meta, decision: "move_on", source: "fallback", reason: meta.reason === "Fallback" ? "Follow-up budget used: moved on." : meta.reason });
 }
+
+/** Was this core question prepared from the candidate's own words? */
+const isTailoredId = (id: string | undefined) => !!id && isTailoredQuestion({ id, requiresResume: getQuestionById(id)?.requiresResume ?? false });
 
 /** The next core question (skipping a tailored one when the skill is clearly shown and time is short), or the closing. */
 function upcoming(c: Ctx): { index: number; text: string; skipped: string[] } {

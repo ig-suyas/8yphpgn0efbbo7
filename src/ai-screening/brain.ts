@@ -5,6 +5,7 @@
 import { z } from "zod";
 import type { LlmClient } from "./llm/LlmClient";
 import { LIMITS, detectInjection, sanitize, trimTranscript } from "./guard";
+import { asksForPrivateData, containsUrl } from "./safety";
 import {
   ANSWER_QUALITIES,
   BRAIN_DECISIONS,
@@ -54,6 +55,9 @@ export interface BrainInput {
   keyPoints: string[];
   criteria: string[];
   nextQuestion: string | null;
+  /** The current / next question was prepared from the candidate's own words (sent as data). */
+  tailored?: boolean;
+  nextTailored?: boolean;
   followUpsUsed: number;
   followUpBudget: number;
   budgetNote: string;
@@ -231,6 +235,8 @@ export function guardSentence(sentence: string, accepted: string[], ctx: GuardCo
   const isQuestion = sentence.includes("?");
   const banned = bannedPhrase(sentence);
   if (banned) return `banned phrase "${banned}"`;
+  if (containsUrl(sentence)) return "a web or email address";
+  if (asksForPrivateData(sentence)) return "asks for a secret or personal data";
   if (unspeakable(sentence)) return "markdown or symbols";
   if (SCORING_TALK.test(sentence)) return "talks about scoring";
   if (CLAIMS_HUMAN.test(sentence)) return "claims to be human";
@@ -273,6 +279,8 @@ export async function runBrain(input: BrainInput): Promise<BrainResult> {
     keyPoints: input.keyPoints.map((k) => sanitize(k, 300).text),
     criteria: input.criteria.map((c) => sanitize(c, 120).text),
     nextQuestion: input.nextQuestion ? sanitize(input.nextQuestion, LIMITS.questionChars).text : null,
+    tailored: input.tailored,
+    nextTailored: input.nextTailored,
     followUpsUsed: input.followUpsUsed,
     followUpBudget: input.followUpBudget,
     budgetNote: input.budgetNote,
