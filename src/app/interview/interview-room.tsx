@@ -6,7 +6,8 @@
 // Either way: no history, no transcript, no scores, no timer, no red error states, no pause.
 // The interview is continuous: a refresh resumes the same question (a typed draft is kept in this
 // tab's sessionStorage). Integrity data (focus changes, pastes, typing) is collected per answer as the
-// demo notice on /start says; pasting is never blocked. No camera. The microphone only in voice mode.
+// demo notice on /start says; pasting is never blocked. The microphone only in voice mode. The camera is
+// an optional self-view in the call, off by default, local only (never recorded, sent or analysed).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, apiForm, apiStream, needsSignIn, type AnswerSignals, type ApiResult, type CandidateTurn } from "@/components/api";
@@ -14,6 +15,7 @@ import { EndScreen } from "@/components/candidate/end-screen";
 import { InterviewRoomView, type RoomNotice } from "@/components/candidate/room-view";
 import type { Tail } from "@/components/voice/logic/turn-taking";
 import { useVoiceRoom, type AnswerChunk, type AnswerEnd, type ReplySink } from "@/components/voice/use-voice-room";
+import { useSelfView } from "@/components/voice/use-self-view";
 import type { VoiceNotice } from "@/components/voice/call-view";
 
 type Phase = "loading" | "ready" | "sending" | "received" | "ended";
@@ -443,17 +445,28 @@ export function InterviewRoom() {
     voice.useVoice();
   };
 
-  // Whatever ended the interview (Leave, idle, the end screen), the mic and the voice stop.
+  const selfView = useSelfView();
+  const stopCamera = selfView.stop;
+  // The camera belongs to the call: typing mode has no tiles, so it turns off there.
+  useEffect(() => {
+    if (voice.mode !== "voice") stopCamera();
+  }, [voice.mode, stopCamera]);
+
+  // Whatever ended the interview (Leave, idle, the end screen), the mic, the voice and the camera stop.
   const hangUp = voice.hangUp;
   useEffect(() => {
-    if (phase === "ended") hangUp();
-  }, [phase, hangUp]);
+    if (phase === "ended") {
+      hangUp();
+      stopCamera();
+    }
+  }, [phase, hangUp, stopCamera]);
 
   const leave = async (): Promise<boolean> => {
     if (!view) return false;
     const r = await api<CandidateTurn>(`/api/interviews/${view.interviewId}/leave`, { method: "POST" });
     if (!r.ok && r.problem.status !== 404 && r.problem.status !== 409) return false;
     voice.hangUp();
+    selfView.stop();
     setPhase("ended");
     return true;
   };
@@ -497,6 +510,7 @@ export function InterviewRoom() {
               onListen: listen,
               onResend: () => void sendVoice(null),
               onUseVoice: listen,
+              camera: { status: selfView.status, stream: selfView.stream, supported: selfView.supported, onToggle: selfView.toggle },
             }
       }
     />

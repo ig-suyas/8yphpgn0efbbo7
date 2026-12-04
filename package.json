@@ -26,7 +26,8 @@
     "voice:build": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/voice-build.mjs",
     "size:js": "node scripts/js-size.mjs",
     "qa:voice": "node scripts/voice-visual-qa.mjs",
-    "sim:interview": "vitest run --config vitest.sim.config.mts"
+    "sim:interview": "vitest run --config vitest.sim.config.mts",
+    "qa:camera": "node scripts/camera-qa.mjs"
   },
   "dependencies": {
     "drizzle-orm": "0.45.4",

@@ -14,7 +14,7 @@ import * as m from "motion/react-m";
 import { Mic } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent } from "react";
 import type { LevelStore } from "@/components/voice/logic/level";
-import { CallView, type CallCheck, type VoiceNotice } from "@/components/voice/call-view";
+import { CallView, type CallCamera, type CallCheck, type VoiceNotice } from "@/components/voice/call-view";
 import { MIC_COPY, type MicStatus } from "@/components/voice/logic/mic";
 import type { VoiceTurn } from "@/components/voice/use-voice-room";
 import { easeBrand } from "@/lib/motion";
@@ -53,6 +53,8 @@ export interface RoomVoice {
   onUseVoice?: () => void;
   /** Dev preview only: captions start on. */
   defaultCaptions?: boolean;
+  /** The candidate's optional self-view camera (local only). */
+  camera?: CallCamera;
 }
 
 export interface RoomViewProps {
@@ -247,6 +249,7 @@ export function InterviewRoomView({ phase, message, progress, text, notice, onTe
         onResend={voice.onResend}
         leave={check ? null : leave}
         defaultCaptions={voice.defaultCaptions}
+        camera={voice.camera}
       />
     );
   }

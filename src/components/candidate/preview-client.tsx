@@ -7,6 +7,7 @@ import { createLevelStore } from "@/components/voice/logic/level";
 import type { MicStatus } from "@/components/voice/logic/mic";
 import { useVoiceRoom, type VoiceTurn } from "@/components/voice/use-voice-room";
 import type { VoicePreviewState } from "./preview-states";
+import { useSelfView } from "@/components/voice/use-self-view";
 import { FIXTURE_FOLLOW_UP, FIXTURE_INTRO, FIXTURE_QUESTION } from "./fixtures";
 import type { InterviewerState } from "./stage-types";
 import { InterviewRoomView, type RoomNotice, type RoomPhase } from "./room-view";
@@ -86,6 +87,8 @@ const noop = () => {};
 export function VoicePreview({ state, turn = FIXTURE_QUESTION, stageAvatar }: { state: VoicePreviewState; turn?: CandidateTurn; stageAvatar?: boolean }) {
   const [text, setText] = useState("");
   const level = useMemo(() => createLevelStore(0.42), []);
+  // The real self-view hook: the preview asks for the camera only when the toggle is pressed.
+  const selfView = useSelfView();
   const sc = state.startsWith("soundcheck");
   const mic: MicStatus =
     state === "soundcheck"
@@ -129,6 +132,7 @@ export function VoicePreview({ state, turn = FIXTURE_QUESTION, stageAvatar }: { 
         onListen: noop,
         onResend: noop,
         onUseVoice: noop,
+        camera: { status: selfView.status, stream: selfView.stream, supported: selfView.supported, onToggle: selfView.toggle },
       }}
     />
   );

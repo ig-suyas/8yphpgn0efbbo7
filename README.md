@@ -24,7 +24,8 @@ npm run dev
 | `npm run test:db` | Tests against the real database (rolled back, or cleaned up) | `DATABASE_URL`, migrations applied |
 | `npm run db:check` | Connection, tables with RLS on and 0 policies, expected columns | `DATABASE_URL` |
 | `npm run security:bundle` | Looks for server secrets in everything the browser can download | a build |
-| `npm run qa:smoke` | Browser smoke on the production build, **no screenshots**: headers and cookies; "Continue with Google" leaves for Google under the CSP, with and without scripts (the test browser cannot reach Google); pages at 1440/768/390 (no horizontal scroll, nothing cut off or overlapping, no console or CSP errors, contrast, touch targets, labels, keyboard focus); the sound check with a fake microphone and the in-browser voice. Starts its own server with a throwaway auth secret and fake users that it removes. `-- --only=security\|pages\|soundcheck` | a build, `DATABASE_URL`, `PW_EXECUTABLE` if Playwright's browser is missing |
+| `npm run qa:smoke` | Browser smoke on the production build, **no screenshots**: headers and cookies; "Continue with Google" leaves for Google under the CSP, with and without scripts (the test browser cannot reach Google); pages at 1440/768/390 (no horizontal scroll, nothing cut off or overlapping, no console or CSP errors, contrast, touch targets, labels, keyboard focus); the sound check with a fake microphone and the in-browser voice. Also the admin password gate (password page, wrong and right password, cookie flags, sign out, audit rows). Starts its own server with a throwaway auth secret and fake users that it removes. `-- --only=security\|admin\|pages\|soundcheck` | a build, `DATABASE_URL`, `PW_EXECUTABLE` if Playwright's browser is missing |
+| `npm run qa:camera` | The camera self-view in the real room with Chromium's fake camera and microphone, **no screenshots**: off by default, on in the sound check (mirrored, muted, inline), layout at 1440/768/390, off/on from the bottom bar, unplugged, captions under reduced motion, Leave stops every track; camera busy / missing / denied; no request carries video, the recorder only gets audio, no canvas or frame capture. No model or speech-to-text call. | a build, `DATABASE_URL`, `PW_EXECUTABLE` if Playwright's browser is missing |
 | `npm run size:js` | First-load JavaScript per page | a build |
 | `npm audit` | Dependency advisories | |
 
@@ -42,6 +43,7 @@ npm run dev
 | `AUTH_SECRET` | Random secret for Auth.js (generate with `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`) |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Google OAuth client (Web application). Redirect URI: `http://localhost:3000/api/auth/callback/google` |
 | `ADMIN_EMAILS` | Comma-separated, lowercase admin emails |
+| `ADMIN_PASSWORD` | Secret admin password for `/admin` (8 to 200 characters). Unset: only `ADMIN_EMAILS` can get in. Set it on the host too (Vercel: Project Settings, Environment Variables). |
 | `LLM_TIMEOUT_MS`, `LLM_MAX_RETRIES` | Optional: model call timeout (25000 ms) and retries (2) |
 | `STT_BASE_URL`, `STT_API_KEY` | Optional: speech-to-text from another provider than the models |
 | `DAILY_TOKEN_BUDGET`, `DAILY_LLM_CALL_BUDGET`, `DAILY_STT_CALL_BUDGET` | Daily usage guard per UTC day (250000 / 2000 / 2000; 0 turns one off) |
@@ -73,7 +75,8 @@ Free Supabase projects pause after about a week without database activity. Resum
 - Only Google accounts with a verified email can sign in. While the Google consent screen is in **Testing** mode, only the listed test users can sign in.
 - The sign-in page shows the demo notice. Continuing records `consent_at`.
 - Deny by default (`src/proxy.ts`): every route needs a signed-in, consented user, except `/`, `/sign-in`, `/api/auth/*`, `/api/visit`, `/api/health` and static files. Anything that changes state must come from this site (Origin check). Route handlers check the session again on the server.
-- Admin = verified session email listed in `ADMIN_EMAILS` (case-insensitive), checked on the server on every admin page, API route and action. Anyone else (signed out included) gets a plain 404 on `/admin*` and `/api/admin/*`.
+- Admin = a verified session email listed in `ADMIN_EMAILS` (case-insensitive), **or** a valid admin-password session. Checked in the proxy and again on the server on every admin page, API route and action. Without either, every `/admin*` page shows the password page (same address) and `/api/admin/*` answers 404.
+- Admin password (`ADMIN_PASSWORD`, never in code): one field, one button. `POST /api/admin-session` (same-origin only) compares it in constant time and sets a signed `wf_admin` cookie (HMAC-SHA256 keyed with `AUTH_SECRET` and the password, httpOnly, `SameSite=Lax`, `Secure` in production, 12 hours). Changing the password or `AUTH_SECRET` ends every session. `DELETE /api/admin-session` signs out (account menu, "Sign out"). Wrong passwords: 5 per IP per 15 minutes and 30 per hour in total (Postgres counters), then 429 with `Retry-After`, checked before the password is looked at; each wrong attempt also waits 400 ms. Success, failure and sign out are written to `admin_audit` with actor `admin-password` and a keyed hash of the IP (never the password or the attempt). `/admin-access` itself is a 404.
 
 ## Admin dashboard
 
@@ -95,7 +98,7 @@ Free Supabase projects pause after about a week without database activity. Resum
 | `POST /api/admin/interviews/:id/overrides` | `{ questionId, criterion, newScore 0-4, reason }`; audit row |
 | `POST /api/admin/interviews/:id/retry` | `{ questionId }` for a pending or failed report; audit row |
 
-Every view of a candidate, override, retry, delete and export writes an `admin_audit` row (who, action, target, when). It holds ids only, no candidate personal data.
+Every view of a candidate, override, retry, delete and export writes an `admin_audit` row (who, action, target, when). It holds ids only, no candidate personal data. Admin password sign-in, failed attempts and sign-out write `admin_login`, `admin_login_failed` and `admin_sign_out` rows (migration 0006).
 
 Sample data (your own database only, never in a startup path): `npm run seed:demo` adds 12 invented candidates (`@example.test`, `is_demo = true`) with visits over 30 days; `npm run seed:demo:clear` removes only `is_demo` rows. The script reads `DATABASE_URL` from `.env.local` and refuses to run when `NODE_ENV=production`, `VERCEL` or `CI` is set. Sample rows carry a "Sample" chip and can be hidden in the UI.
 
@@ -134,7 +137,7 @@ Stages:
 
 Pacing is internal: after 40 minutes the current question finishes and the interview closes; at 45 minutes it closes after the next answer. A question running past `QUESTION_SOFT_LIMIT_MINUTES` (default 5) wraps up after the next answer. No timer is shown. At most 3 LLM calls per candidate turn on the normal path.
 
-Integrity signals (admin-only, advisory): per answer the page records time to answer, focus changes (visibilitychange, window blur), paste events (never blocked) and typed characters. The server validates them, stores them in `turns.signals`, and derives `focus_lost`, `paste`, `instant_long_answer` and `long_gap` (`src/lib/integrity.ts`) into `turns.integrity`, separate from score flags. They never change scores. For spoken answers `paste` and `instant_long_answer` are skipped (they only make sense for typing); `focus_lost` and `long_gap` still apply. No camera. The microphone is used only in voice mode, only for answers, and the audio is never stored.
+Integrity signals (admin-only, advisory): per answer the page records time to answer, focus changes (visibilitychange, window blur), paste events (never blocked) and typed characters. The server validates them, stores them in `turns.signals`, and derives `focus_lost`, `paste`, `instant_long_answer` and `long_gap` (`src/lib/integrity.ts`) into `turns.integrity`, separate from score flags. They never change scores. For spoken answers `paste` and `instant_long_answer` are skipped (they only make sense for typing); `focus_lost` and `long_gap` still apply. The microphone is used only in voice mode, only for answers, and the audio is never stored. The camera is an optional self-view only (see Camera self-view): never recorded, sent or analysed.
 
 ## Scripts
 
@@ -150,6 +153,7 @@ Integrity signals (admin-only, advisory): per answer the page records time to an
 - `npm run qa:candidate` – the same for the candidate pages via `/dev/candidate-preview` into `.qa/candidate/`, plus room checks (no history or score words, the answer button locks, Ctrl+Enter sends), the account menu and a reduced-motion pass
 - `npm run qa:avatar` – the 3D interviewer avatar via `/dev/candidate-preview?view=avatar&pose=...&freeze=1`: every pose (states, mouth levels, gestures, expressions, blink, reduced motion, config variants) at 1440/768/390 px into `.qa/avatar/` with one contact sheet per width, plus the room with `?avatar=on` and the DOM checks. Uses SwiftShader software GL, so it runs headless
 - `npm run qa:voice` – voice mode via `/dev/candidate-preview`: every voice state (sound check, mic problems, speaking, listening, thinking, failed send) at 1440/768/390 px into `.qa/voice/` with the DOM checks and a "nothing said is shown" check, then the live flow with Chromium's fake microphone (`--use-fake-device-for-media-stream`, `--use-fake-ui-for-media-stream`, `--use-file-for-fake-audio-capture=.qa/voice/fake-mic.wav`). `MODEL=1` also waits for the in-browser Kokoro model
+- `npm run qa:camera` – camera self-view QA with fake devices, no screenshots (see Run, test and QA)
 - `npm run voice:build` – pre-generates the interviewer's voice clips into `public/voice/` (see Voice)
 - `npm run size:js` – first-load JS (gzip) of `/`, `/sign-in`, `/start` and `/interview` after `npm run build`
 - `npm run test:live` – one live scorer call to the LLM with fake data (reads `.env.local`, prints no secrets)
@@ -175,7 +179,7 @@ Use fake answers only. Run `npm run dev`, open http://localhost:3000.
 13. Second account: sign in as another test user and `POST /api/interviews/<first user's id>/answer` from the browser console: 404.
 14. Network tab: no response contains scores, flags, rubric, key points, profile, signals or a transcript.
 15. `visits` gets a row per page view with path only; the `anon_id` cookie is httpOnly.
-16. Admin: as a non-admin (and signed out), `/admin` shows the plain 404 page and `curl -i http://localhost:3000/api/admin/overview` returns 404. Add your email to `ADMIN_EMAILS`, sign in again: `/admin` shows the overview; the account menu opens with the keyboard and closes on Escape.
+16. Admin: as a non-admin (and signed out), `/admin` shows the password page and `curl -i http://localhost:3000/api/admin/overview` returns 404. A wrong password says so calmly; the right one opens the page you asked for; the account menu's "Sign out" brings the password page back. Add your email to `ADMIN_EMAILS`, sign in again: `/admin` shows the overview; the account menu opens with the keyboard and closes on Escape.
 17. On a scored question, add an override with a reason: the original and the overridden values both show, the overall changes, and `admin_audit` has an `override` row. Download the CSV and delete a sample candidate (type the email): both write audit rows.
 
 ### Candidate run-through (phase 6 front end)
@@ -232,3 +236,25 @@ Use fake answers only. Test on Chrome or Edge desktop, Android Chrome and iOS Sa
 10. **Speech-to-text outage**: set `GROQ_MODEL_STT` to a wrong model and answer out loud: "One moment…", then "Not sent yet" with "Send again" and the option to type. Nothing is lost.
 11. **Reduced motion**: with `prefers-reduced-motion`, the stage stays still while the interviewer speaks; the mic level bars still update (without easing).
 12. **Network tab**: `answer-audio` responses have the same shape as the text route's (no transcript); `/voice/*.mp3` are served as static files.
+
+## Camera self-view (phase 3B)
+
+The call room's "You" tile can show the candidate's own camera, like a video call. It is a mirror for the candidate and nothing else.
+
+- **Off by default.** The sound check offers "Turn on camera" with the line "Your camera is only shown to you. It is not recorded or sent anywhere." A camera button in the bottom bar turns it on or off during the interview.
+- **Local only, by design**: the stream goes to one muted, inline (`playsInline`), mirrored `<video>` in the You tile. No recording, no upload, no frame capture, no canvas, no analysis, no server call (`src/components/voice/browser/camera.ts`, `use-self-view.ts`; a test fails if that code gains recording, capture, canvas or network code). Video only: the microphone keeps its own audio stream.
+- **Stops** on turn off, Leave, the end screen, typing mode, unmount and page hide.
+- **When it can't run** (permission blocked, no camera, camera in use by another app, unplugged mid-interview, permission revoked in the browser), the tile shows the person icon, a calm line says the interview works without it, and nothing else changes.
+- **Layout**: two equal tiles from 640 px; from 1024 px the interviewer's tile is the larger one; on phones the tiles stack with the interviewer on top. Captions (CC, off by default) are one caption below the tiles, the interviewer's current sentence only, fading after a few seconds (kept when a line could not be voiced).
+
+### Manual camera test list
+
+1. Sound check: "Turn on camera", allow: you see yourself mirrored. Start: the camera stays on. The browser's camera indicator is on.
+2. Bottom bar camera button: off (the indicator goes off), on again.
+3. Unplug a USB camera mid-interview: the person icon comes back and the interview carries on.
+4. Block the camera in site settings while it is on: it stops; the interview carries on.
+5. Open the camera in another app first (Windows): "Your camera is in use by another app."
+6. Leave, or finish: the camera indicator goes off. Close the tab with the camera on: it goes off.
+7. DevTools Network during all of the above: no request carries video or images.
+8. iOS Safari: the self-view plays inline (no full-screen player) and is silent.
+
