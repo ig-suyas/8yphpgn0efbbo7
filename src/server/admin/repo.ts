@@ -5,6 +5,7 @@ import type { QuestionReport } from "@/ai-screening";
 import type { IntegritySignal, RawSignals } from "@/lib/integrity";
 import type { FunnelCounts, InterviewStatusKey, LevelKey, SortDir, SortKey } from "@/lib/admin/types";
 import type { AdminAuditAction, ReportStatus } from "@/server/db/schema";
+import type { TurnMeta } from "@/server/interview/brain-state";
 import type { InterviewRecord, TurnRecord } from "@/server/interview/repo";
 
 export interface AdminUserRow {
@@ -23,6 +24,8 @@ export interface AdminInterviewRow extends InterviewRecord {
 export interface AdminTurnRow extends TurnRecord {
   signals: RawSignals | null;
   integrity: IntegritySignal[] | null;
+  /** Interviewer turns: why it was asked and how long it took (phase 8b). */
+  meta: TurnMeta | null;
 }
 
 export interface ReportRow {

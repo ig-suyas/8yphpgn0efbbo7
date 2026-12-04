@@ -260,17 +260,17 @@ export function fixtureDetail(): CandidateDetail {
       },
     ],
     transcript: [
-      { id: "t1", role: "interviewer", label: "intro", questionId: "intro", questionNumber: null, text: "Hi, I'm the AI interviewer. To start, tell me about the stack you use most and something you built recently.", at: at(0), answerMs: null, highlights: [] },
+      { id: "t1", role: "interviewer", label: "intro", questionId: "intro", questionNumber: null, text: "Hi, I'm the AI interviewer. To start, tell me about the stack you use most and something you built recently.", at: at(0), answerMs: null, highlights: [], why: { decision: "intro", reason: null, quality: null, source: "fixed" } },
       { id: "t2", role: "candidate", label: "intro", questionId: "intro", questionNumber: null, text: "Mostly FakeScript with a small FakeDB back end. Lately I built a parcel tracker with a job queue for status updates.", at: at(1, 30), answerMs: 90_000, highlights: [] },
-      { id: "t3", role: "interviewer", label: "question", questionId: "fs-junior-002", questionNumber: 1, text: "A form on your site sometimes saves twice when people double-click Submit. How would you find out why and stop it happening?", at: at(2), answerMs: null, highlights: [] },
+      { id: "t3", role: "interviewer", label: "question", questionId: "fs-junior-002", questionNumber: 1, text: "A form on your site sometimes saves twice when people double-click Submit. How would you find out why and stop it happening?", at: at(2), answerMs: null, highlights: [], why: { decision: "next_question", reason: "Intro covered the stack and one project.", quality: null, source: "fixed" }, latency: { firstSentenceMs: 412, endDetectMs: 1180, endToReplyStartMs: 1340, endToReplyEndMs: 6900, fallbacks: 0 } },
       { id: "t4", role: "candidate", label: "question", questionId: "fs-junior-002", questionNumber: 1, text: "First I'd open the network tab and see if two POSTs go out. If they do, I'd disable the button while it's saving, and add an idempotency key so the server ignores the second one.", at: at(4, 10), answerMs: 130_000, highlights: ["I'd open the network tab and see if two POSTs go out", "an idempotency key so the server ignores the second one"] },
-      { id: "t5", role: "interviewer", label: "follow-up", questionId: "fs-junior-002", questionNumber: 1, text: "And if only one request shows up in the browser, where would you look next?", at: at(4, 20), answerMs: null, highlights: [] },
+      { id: "t5", role: "interviewer", label: "follow-up", questionId: "fs-junior-002", questionNumber: 1, text: "And if only one request shows up in the browser, where would you look next?", at: at(4, 20), answerMs: null, highlights: [], why: { decision: "probe_gap", reason: "Covered the browser side well; nothing yet on the server side.", quality: "partial", source: "brain" }, latency: { firstSentenceMs: 455, endDetectMs: 920, endToReplyStartMs: 1080, endToReplyEndMs: 4200, fallbacks: 0 } },
       { id: "t6", role: "candidate", label: "follow-up", questionId: "fs-junior-002", questionNumber: 1, text: "Then the server logs, to see whether the handler ran twice, maybe a retry from a proxy.", at: at(5, 40), answerMs: 80_000, highlights: [] },
-      { id: "t7", role: "interviewer", label: "question", questionId: "gen-x-1", questionNumber: 2, text: "You mentioned a parcel tracker with a job queue. What happens to a status update if the worker crashes halfway through?", at: at(6), answerMs: null, highlights: [] },
+      { id: "t7", role: "interviewer", label: "question", questionId: "gen-x-1", questionNumber: 2, text: "You mentioned a parcel tracker with a job queue. What happens to a status update if the worker crashes halfway through?", at: at(6), answerMs: null, highlights: [], why: { decision: "move_on", reason: "Diagnosis is clearly shown; the tailored queue question tests an untested area.", quality: "strong", source: "brain" }, latency: { firstSentenceMs: 398, endDetectMs: 900, endToReplyStartMs: 1010, endToReplyEndMs: 7400, fallbacks: 0 } },
       { id: "t8", role: "candidate", label: "clarification", questionId: "gen-x-1", questionNumber: 2, text: "Sorry, could you repeat that?", at: at(6, 40), answerMs: 40_000, highlights: [] },
-      { id: "t9", role: "interviewer", label: "clarification", questionId: "gen-x-1", questionNumber: 2, text: "Of course. If the worker stops halfway through a status update, what happens to that update?", at: at(6, 45), answerMs: null, highlights: [] },
+      { id: "t9", role: "interviewer", label: "clarification", questionId: "gen-x-1", questionNumber: 2, text: "Of course. If the worker stops halfway through a status update, what happens to that update?", at: at(6, 45), answerMs: null, highlights: [], why: { decision: "repair", reason: "Asked to repeat: said again in simpler words.", quality: null, source: "brain" }, latency: { firstSentenceMs: 120, endDetectMs: 1500, endToReplyStartMs: 1690, endToReplyEndMs: 5100, fallbacks: 1 } },
       { id: "t10", role: "candidate", label: "clarification", questionId: "gen-x-1", questionNumber: 2, text: "Hmm, the job would go back on the queue I think, once the lock runs out.", at: at(8, 5), answerMs: 80_000, highlights: ["the job would go back on the queue I think"] },
-      { id: "t11", role: "interviewer", label: "closing", questionId: null, questionNumber: null, text: "That's everything. Thank you, the team will be in touch.", at: at(41), answerMs: null, highlights: [] },
+      { id: "t11", role: "interviewer", label: "closing", questionId: null, questionNumber: null, text: "That's everything. Thank you, the team will be in touch.", at: at(41), answerMs: null, highlights: [], why: { decision: "closing", reason: null, quality: null, source: "fixed" } },
     ],
     flags: [{ questionId: "gen-x-1", questionNumber: 2, type: "possible_external_assist", evidence: "once the lock runs out", note: "Phrase reads like documentation; worth a follow-up in person." }],
     integrity: [
@@ -297,5 +297,14 @@ export function fixtureDetail(): CandidateDetail {
       { questionId: "fs-junior-002", questionNumber: 1, note: "Good instinct to check the network tab; added server logs after a nudge." },
       { questionId: "gen-x-1", questionNumber: 2, note: "Unsure about acknowledgements; asked for a repeat." },
     ],
+    conversation: {
+      difficulty: 1,
+      notes: [
+        { kind: "adaptation", questionNumber: 1, note: "Follow-up difficulty raised (0 to 1) after a strong answer.", at: at(5, 40) },
+        { kind: "comfort", questionNumber: 2, note: "Nervousness cues noticed; no comfort line (one per two questions).", at: at(8, 5) },
+        { kind: "skip", questionNumber: 6, note: "Skipped 1 tailored question(s): the skill was already clearly shown and time was short.", at: at(30) },
+      ],
+      latency: { replies: 4, firstSentenceP50: 398, firstSentenceP90: 455, endToReplyStartP50: 1080, endToReplyStartP90: 1690 },
+    },
   };
 }

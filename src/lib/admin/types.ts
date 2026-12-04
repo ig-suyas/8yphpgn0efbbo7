@@ -161,6 +161,50 @@ export interface TranscriptItem {
   highlights: string[];
   /** Present only on spoken answers: the text is a machine transcript (phase 8). */
   inputMode?: "voice";
+  /** Interviewer turns: why this was asked (phase 8b). */
+  why?: TurnWhy;
+  /** Interviewer turns: how long the candidate waited for it (phase 8b). */
+  latency?: TurnLatency;
+}
+
+/** Why the interviewer said this. Admin-only. */
+export interface TurnWhy {
+  /** A brain decision (probe_gap, move_on, ...) or a fixed move (intro, closing, ...). */
+  decision: string;
+  reason: string | null;
+  /** How the brain read the answer before it (strong, partial, ...). */
+  quality: string | null;
+  /** brain = the model wrote it, fixed = fixed text, fallback = the model was unusable. */
+  source: "brain" | "fixed" | "fallback" | null;
+}
+
+/** Latency of one interviewer reply, in ms. Client values are reported by the candidate's browser. */
+export interface TurnLatency {
+  /** Server: answer received -> first sentence ready to speak. */
+  firstSentenceMs: number | null;
+  /** Client: silence waited before deciding the candidate had finished. */
+  endDetectMs: number | null;
+  /** Client: real end of speech -> first sound of the reply. */
+  endToReplyStartMs: number | null;
+  /** Client: real end of speech -> reply finished playing. */
+  endToReplyEndMs: number | null;
+  /** Sentences that needed a retry or the fallback line. */
+  fallbacks: number;
+}
+
+/** The interviewer's own advisory notes (comfort, adaptation, skips, boundaries). Never change scores. */
+export interface ConversationNotes {
+  /** Follow-up difficulty at the end, -2 (eased) .. 2 (raised). */
+  difficulty: number;
+  notes: { kind: string; questionNumber: number | null; note: string; at: string }[];
+  /** Replies with timing data, and their p50/p90 (ms). */
+  latency: {
+    replies: number;
+    firstSentenceP50: number | null;
+    firstSentenceP90: number | null;
+    endToReplyStartP50: number | null;
+    endToReplyStartP90: number | null;
+  } | null;
 }
 
 export interface IntegrityItem {
@@ -207,4 +251,5 @@ export interface CandidateDetail {
   profile: { stack: string[]; yearsExperience: number | null; projects: string[]; summary: string } | null;
   resumeClaims: { claim: string; project: string | null }[];
   memoryNotes: { questionId: string; questionNumber: number | null; note: string }[];
+  conversation: ConversationNotes;
 }

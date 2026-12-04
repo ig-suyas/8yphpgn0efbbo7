@@ -4,7 +4,14 @@ import { normalizeForMatch } from "./guard";
 
 /** Words and phrases the interviewer never says to a candidate. */
 export const BANNED_PHRASES =
-  /\b(wrong|incorrect|actually|unfortunately|as an ai language model|great answer|great question|good question|good point|excellent|perfect|impressive|well done|nice answer|good answer|that'?s (correct|right)|exactly right)\b/i;
+  /\b(wrong|incorrect|actually|unfortunately|as an ai language model|great answer|great question|good question|good point|excellent|perfect|impressive|well done|nice answer|good answer|that'?s (correct|right)|exactly right|(a )?(good|great|solid|nice) (start|starting point|thought|idea|point)|sounds (good|great|right)|nice (work|one)|love that)\b/i;
+
+/** Talking about how answers are judged (the interviewer never names scores, a rubric or its notes). */
+export const SCORING_TALK =
+  /\b(rubrics?|criteri(a|on)|key ?points?)\b|\b(your|my|the|a) (score|scores|scoring|grade|grades|marks|evaluation|assessment notes)\b|\b(scor(e|ed|ing)|grad(e|ed|ing)) (you|your|this|that|answers?)\b/i;
+
+/** Claiming to be a person (the interviewer is an AI and says so). */
+export const CLAIMS_HUMAN = /\b(i'?m|i am)\s+(not an? ai|(a |an )?(real )?(human|person|recruiter|human being))\b/i;
 
 export function bannedPhrase(text: string): string | null {
   const m = BANNED_PHRASES.exec(text);

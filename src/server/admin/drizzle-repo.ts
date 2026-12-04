@@ -5,6 +5,7 @@ import type { Level, QuestionReport } from "@/ai-screening";
 import type { FunnelCounts } from "@/lib/admin/types";
 import { getDb, type Db } from "@/server/db/client";
 import { adminAudit, interviews, overrides, questionReports, turns, users, visits } from "@/server/db/schema";
+import type { TurnMeta } from "@/server/interview/brain-state";
 import type {
   AdminInterviewRow,
   AdminRepo,
@@ -177,7 +178,7 @@ export class DrizzleAdminRepo implements AdminRepo {
 
   async listTurnsWithSignals(interviewId: string): Promise<AdminTurnRow[]> {
     const rows = await this.db.select().from(turns).where(eq(turns.interviewId, interviewId)).orderBy(asc(turns.seq));
-    return rows.map((r) => ({ ...r, seq: Number(r.seq) }));
+    return rows.map((r) => ({ ...r, seq: Number(r.seq), meta: (r.meta as TurnMeta | null) ?? null }));
   }
 
   async listReports(ids: string[]): Promise<ReportRow[]> {

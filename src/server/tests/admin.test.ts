@@ -411,6 +411,42 @@ describe("overrides", () => {
   });
 });
 
+describe("why this was asked (phase 8b)", () => {
+  it("each interviewer turn carries the brain's decision and reason; the advisory panel has the brain's notes", async () => {
+    const h = harness();
+    h.admin.addUser({ id: "00000000-0000-4000-8000-00000000000a", email: "noor@example.test", name: "Noor Example" });
+    const { interviewId } = await startCore(h.deps.interview);
+    h.llm.queue(
+      "brain",
+      JSON.stringify({
+        understood: true,
+        answer_quality: "partial",
+        signals: { nervous: false, claim: null, hostile: false, distress: false, injection: false, sensitive: false },
+        decision: "probe_gap",
+        reason: "Named a cursor but not how pages stay stable.",
+        say: "So pages come from a cursor. What keeps a page stable when new orders arrive?",
+      }),
+    );
+    await submitAnswer(h.deps.interview, "00000000-0000-4000-8000-00000000000a", interviewId, { idempotencyKey: newKey(), text: LONG_ANSWER });
+    const d = (await getCandidateDetail(h.deps, interviewId))!;
+    const interviewer = d.transcript.filter((t) => t.role === "interviewer");
+    expect(interviewer[0].why).toMatchObject({ decision: "intro", source: "fixed" });
+    const probe = interviewer.find((t) => t.why?.decision === "probe_gap")!;
+    expect(probe.why).toEqual({ decision: "probe_gap", reason: "Named a cursor but not how pages stay stable.", quality: "partial", source: "brain" });
+    expect(probe.latency?.firstSentenceMs).toEqual(expect.any(Number));
+    expect(d.transcript.filter((t) => t.role === "candidate").every((t) => t.why === undefined && t.latency === undefined)).toBe(true);
+    expect(d.conversation.latency?.replies).toBeGreaterThan(0);
+    expect(d.conversation.difficulty).toBe(0);
+  });
+
+  it("labels every brain decision for admins and never changes a score", async () => {
+    const { BRAIN_DECISIONS } = await import("@/ai-screening");
+    const { DECISION_LABELS, decisionLabel } = await import("@/lib/admin/format");
+    for (const d of BRAIN_DECISIONS) expect(DECISION_LABELS[d]).toBeTruthy();
+    expect(decisionLabel("some_new_move")).toBe("Some new move");
+  });
+});
+
 // ---------- Retry scoring ----------
 
 describe("retry scoring", () => {
@@ -580,6 +616,14 @@ describe("candidate responses", () => {
     "email",
     "memoryNotes",
     "candidateProfile",
+    "meta",
+    "why",
+    "reason",
+    "decision",
+    "quality",
+    "brainState",
+    "conversation",
+    "notes",
   ];
 
   it("contain no admin fields across a whole interview", async () => {

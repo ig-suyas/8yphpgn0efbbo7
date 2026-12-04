@@ -215,3 +215,75 @@ export const SIGNAL_LABELS: Record<string, string> = {
   instant_long_answer: "Fast long answer",
   long_gap: "Long gap",
 };
+
+/** "Why this was asked": the interviewer's move, in plain words. Admin-only. */
+export const DECISION_LABELS: Record<string, string> = {
+  probe_gap: "Probed the main gap",
+  ask_example: "Asked for a real example",
+  dig_claim: "Dug into a claim",
+  scenario: "Raised the difficulty with a scenario",
+  simpler: "Offered a simpler angle",
+  comfort: "Eased the pressure",
+  redirect: "Steered back to the question",
+  clarify: "Answered the candidate's question",
+  repair: "Repeated in simpler words",
+  boundary: "Set a boundary",
+  pause: "Stopped the interview kindly",
+  move_on: "Moved on",
+  intro: "Opening",
+  first_question: "First planned question",
+  next_question: "Next planned question",
+  wrap_up: "Started wrapping up",
+  candidate_questions: "Invited the candidate's questions",
+  closing: "Closing",
+  moment: "Gave the candidate time",
+  didnt_catch: "Didn't catch the answer",
+  ended: "Ended the interview",
+};
+
+export function decisionLabel(decision: string): string {
+  return DECISION_LABELS[decision] ?? decision.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+}
+
+/** How the brain read the answer before a reply. Admin-only, never shown to candidates. */
+export const QUALITY_LABELS: Record<string, string> = {
+  strong: "strong",
+  partial: "partial",
+  shallow: "shallow",
+  textbook: "textbook",
+  inaccurate: "inaccurate",
+  off_topic: "off topic",
+  dont_know: "didn't know",
+  rambling: "rambling",
+  question: "asked a question",
+  blank: "blank",
+};
+
+export const NOTE_KIND_LABELS: Record<string, string> = {
+  comfort: "Comfort",
+  adaptation: "Difficulty",
+  skip: "Time budget",
+  boundary: "Boundary",
+  injection: "Instructions ignored",
+  sensitive: "Personal detail",
+};
+
+export function difficultyText(d: number): string {
+  if (d >= 2) return "Raised two notches";
+  if (d === 1) return "Raised one notch";
+  if (d === 0) return "As planned";
+  if (d === -1) return "Eased one notch";
+  return "Eased two notches";
+}
+
+/** p-th percentile (nearest rank) of a list, or null when empty. */
+export function percentile(xs: number[], p: number): number | null {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.max(0, Math.ceil((p / 100) * s.length) - 1))];
+}
+
+export function formatMs(ms: number | null | undefined): string {
+  if (ms === null || ms === undefined || !Number.isFinite(ms)) return "–";
+  return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
+}

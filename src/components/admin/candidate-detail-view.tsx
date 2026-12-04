@@ -3,15 +3,20 @@
 import { ArrowLeft, ChevronDown, Flag, Info, ShieldQuestion } from "lucide-react";
 import Link from "next/link";
 import {
+  decisionLabel,
+  difficultyText,
   FLAG_LABELS,
   formatAnswerTime,
   formatDateTime,
   formatDuration,
+  formatMs,
   formatPercent,
   formatTime,
   highlightSegments,
   initials,
   LEVEL_LABELS,
+  NOTE_KIND_LABELS,
+  QUALITY_LABELS,
   SIGNAL_LABELS,
   SOURCE_LABELS,
 } from "@/lib/admin/format";
@@ -193,8 +198,45 @@ export function CandidateDetailView({ d, backHref = "/admin/candidates" }: { d: 
             )}
           </section>
 
+          <section aria-labelledby="conv-h" className="space-y-4 print-avoid">
+            <SectionHeading id="conv-h" title="Interviewer notes" aside="Advisory" />
+            <p className="flex items-start gap-2 rounded-md bg-stone-wash px-4 py-3 text-sm text-ink">
+              <Info aria-hidden size={16} className="mt-0.5 shrink-0 text-ink-soft" />
+              How the interviewer adapted the conversation. Advisory only: these notes never change scores.
+            </p>
+            <dl className="grid gap-5 sm:grid-cols-2">
+              <Meta label="Follow-up difficulty">{difficultyText(d.conversation.difficulty)}</Meta>
+              <Meta label="Reply speed (first sentence ready)">
+                {d.conversation.latency ? (
+                  <span className="tnum">
+                    {formatMs(d.conversation.latency.firstSentenceP50)} typical · {formatMs(d.conversation.latency.firstSentenceP90)} slowest 10%
+                    {d.conversation.latency.endToReplyStartP50 !== null
+                      ? ` (end of speech to first sound ${formatMs(d.conversation.latency.endToReplyStartP50)} · ${formatMs(d.conversation.latency.endToReplyStartP90)})`
+                      : ""}
+                  </span>
+                ) : (
+                  "–"
+                )}
+              </Meta>
+            </dl>
+            {d.conversation.notes.length ? (
+              <ul className="divide-y divide-line border-y border-line text-sm" aria-label="Interviewer notes">
+                {d.conversation.notes.map((n, i) => (
+                  <li key={i} className="grid gap-1 py-3 sm:grid-cols-[8.5rem_minmax(0,1fr)] sm:gap-6">
+                    <span className="tnum text-ink-soft">
+                      {n.questionNumber ? `Q${n.questionNumber}` : "Intro"} · {NOTE_KIND_LABELS[n.kind] ?? n.kind}
+                    </span>
+                    <span className="text-ink">{n.note}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-ink-soft">No adaptations recorded.</p>
+            )}
+          </section>
+
           <section aria-labelledby="tr-h" className="print-break space-y-4">
-            <SectionHeading id="tr-h" title="Transcript" aside="Evidence quotes are highlighted" />
+            <SectionHeading id="tr-h" title="Transcript" aside="Evidence quotes are highlighted; each interviewer turn says why it was asked" />
             <ol className="space-y-5">
               {d.transcript.map((t) => (
                 <TurnRow key={t.id} t={t} name={d.name} />
@@ -476,17 +518,37 @@ function TurnRow({ t, name }: { t: TranscriptItem; name: string }) {
           {t.answerMs !== null ? ` · ${formatAnswerTime(t.answerMs)}` : ""}
         </p>
       </div>
-      <p className={`max-w-[68ch] whitespace-pre-wrap text-[15px] leading-7 ${candidate ? "text-ink" : "text-ink-soft"}`}>
-        {segments.map((s, i) =>
-          s.mark ? (
-            <mark key={i} className="rounded-[3px] bg-coral-wash px-0.5 text-ink">
-              {s.text}
-            </mark>
-          ) : (
-            <span key={i}>{s.text}</span>
-          ),
-        )}
-      </p>
+      <div className="min-w-0 space-y-1.5">
+        <p className={`max-w-[68ch] whitespace-pre-wrap text-[15px] leading-7 ${candidate ? "text-ink" : "text-ink-soft"}`}>
+          {segments.map((s, i) =>
+            s.mark ? (
+              <mark key={i} className="rounded-[3px] bg-coral-wash px-0.5 text-ink">
+                {s.text}
+              </mark>
+            ) : (
+              <span key={i}>{s.text}</span>
+            ),
+          )}
+        </p>
+        {t.why ? <WhyLine why={t.why} latency={t.latency} /> : null}
+      </div>
     </li>
+  );
+}
+
+function WhyLine({ why, latency }: { why: NonNullable<TranscriptItem["why"]>; latency: TranscriptItem["latency"] }) {
+  const read = why.quality ? QUALITY_LABELS[why.quality] ?? why.quality : null;
+  const facts = [
+    read ? `answer read as ${read}` : null,
+    why.source === "fallback" ? "fallback text (model unavailable)" : null,
+    latency?.endToReplyStartMs != null ? `first sound ${formatMs(latency.endToReplyStartMs)} after they stopped` : latency?.firstSentenceMs != null ? `reply ready in ${formatMs(latency.firstSentenceMs)}` : null,
+    latency?.fallbacks ? `${latency.fallbacks} voice fallback${latency.fallbacks === 1 ? "" : "s"}` : null,
+  ].filter(Boolean);
+  return (
+    <p className="max-w-[68ch] border-l-2 border-line pl-3 text-xs leading-5 text-ink-soft">
+      <span className="font-medium text-ink">Why this was asked:</span> {decisionLabel(why.decision)}
+      {why.reason ? `. ${why.reason.replace(/\.$/, "")}.` : "."}
+      {facts.length ? <span className="tnum"> ({facts.join(" · ")})</span> : null}
+    </p>
   );
 }

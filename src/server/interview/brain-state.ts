@@ -52,6 +52,8 @@ export const brainStateOf = (s: BrainState | null | undefined): BrainState => ({
 /** Client-measured latency of one interviewer reply (advisory, admin-only). */
 export interface ReplyTiming {
   /** End of the candidate's speech (detected) -> the backchannel clip started. */
+  /** Silence the client waited before it decided the turn had ended. */
+  endDetectMs?: number;
   endToBackchannelMs?: number;
   /** End of speech -> the first sound of the real reply. */
   endToReplyStartMs?: number;

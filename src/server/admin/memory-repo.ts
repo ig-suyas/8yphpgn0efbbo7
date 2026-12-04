@@ -156,7 +156,7 @@ export class MemoryAdminRepo implements AdminRepo {
       .sort((a, b) => a.seq - b.seq)
       .map((t) => {
         const s = this.interviews.signals.get(t.id);
-        return { ...t, signals: s?.signals ?? null, integrity: s ? s.integrity : null };
+        return { ...t, signals: s?.signals ?? null, integrity: s ? s.integrity : null, meta: structuredClone(this.interviews.meta.get(t.id) ?? null) };
       });
   }
 

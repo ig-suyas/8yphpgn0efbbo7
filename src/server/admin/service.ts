@@ -15,10 +15,11 @@ import {
   type Question,
   type QuestionScore,
 } from "@/ai-screening";
-import { buildFunnelSteps, progressInfo } from "@/lib/admin/format";
+import { buildFunnelSteps, percentile, progressInfo } from "@/lib/admin/format";
 import type {
   CandidateDetail,
   CandidateListData,
+  ConversationNotes,
   CriterionDetail,
   FlagItem,
   IntegrityItem,
@@ -33,8 +34,11 @@ import type {
   TranscriptItem,
   TrendPoint,
   TurnLabel,
+  TurnLatency,
+  TurnWhy,
 } from "@/lib/admin/types";
 import { HttpError } from "@/server/http";
+import type { TurnMeta } from "@/server/interview/brain-state";
 import { CORE_QUESTIONS, INTRO_QUESTION_ID } from "@/server/interview/flow";
 import { expireIdleInterviews, resolveQuestion, scoreAndStore, scoringTranscript, type ServiceDeps } from "@/server/interview/service";
 import { toCsv } from "./csv";
@@ -426,6 +430,7 @@ export async function getCandidateDetail(deps: AdminDeps, id: string): Promise<C
       answerMs,
       highlights: t.role === "candidate" && t.questionId ? (evidenceOf.get(t.questionId) ?? []) : [],
       ...(t.role === "candidate" && t.signals?.inputMode === "voice" ? { inputMode: "voice" as const } : {}),
+      ...(t.role === "interviewer" && t.meta ? whyAndLatency(t.meta) : {}),
     });
   }
 
@@ -500,6 +505,53 @@ export async function getCandidateDetail(deps: AdminDeps, id: string): Promise<C
     memoryNotes: Object.entries(i.memoryNotes ?? {})
       .map(([questionId, note]) => ({ questionId, questionNumber: numberOf.get(questionId) ?? null, note }))
       .sort((a, b) => (a.questionNumber ?? 99) - (b.questionNumber ?? 99)),
+    conversation: conversationNotes(i, transcript, numberOf),
+  };
+}
+
+/** "Why this was asked" and the reply's latency, from an interviewer turn's metadata. */
+function whyAndLatency(meta: TurnMeta): { why?: TurnWhy; latency?: TurnLatency } {
+  const out: { why?: TurnWhy; latency?: TurnLatency } = {};
+  if (meta.decision) {
+    out.why = { decision: String(meta.decision), reason: meta.reason ?? null, quality: meta.quality ?? null, source: meta.source ?? null };
+  }
+  const c = meta.client;
+  const first = meta.server?.firstSentenceMs ?? null;
+  if (c || first !== null) {
+    out.latency = {
+      firstSentenceMs: first,
+      endDetectMs: c?.endDetectMs ?? null,
+      endToReplyStartMs: c?.endToReplyStartMs ?? null,
+      endToReplyEndMs: c?.endToReplyEndMs ?? null,
+      fallbacks: c?.fallbacks ?? 0,
+    };
+  }
+  return out;
+}
+
+/** The advisory panel: the brain's own notes and the latency summary. Never read by scoring. */
+function conversationNotes(i: AdminInterviewRow, transcript: TranscriptItem[], numberOf: Map<string, number>): ConversationNotes {
+  const state = i.brainState;
+  const lat = transcript.flatMap((t) => (t.latency ? [t.latency] : []));
+  const firsts = lat.flatMap((l) => (l.firstSentenceMs !== null ? [l.firstSentenceMs] : []));
+  const starts = lat.flatMap((l) => (l.endToReplyStartMs !== null ? [l.endToReplyStartMs] : []));
+  return {
+    difficulty: state?.difficulty ?? 0,
+    notes: (state?.notes ?? []).map((n) => ({
+      kind: n.kind,
+      questionNumber: n.questionId ? (numberOf.get(n.questionId) ?? null) : null,
+      note: n.note,
+      at: n.at,
+    })),
+    latency: lat.length
+      ? {
+          replies: lat.length,
+          firstSentenceP50: percentile(firsts, 50),
+          firstSentenceP90: percentile(firsts, 90),
+          endToReplyStartP50: percentile(starts, 50),
+          endToReplyStartP90: percentile(starts, 90),
+        }
+      : null,
   };
 }
 

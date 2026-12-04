@@ -15,7 +15,7 @@ import {
   type BrainMode,
   type BrainStage,
 } from "./prompts/brain";
-import { bannedPhrase, leaksKeyPoint, opener, questionCount, quotesCandidate, repeatedPhrase, unspeakable, wordCount } from "./style";
+import { bannedPhrase, CLAIMS_HUMAN, leaksKeyPoint, opener, questionCount, quotesCandidate, repeatedPhrase, SCORING_TALK, unspeakable, wordCount } from "./style";
 import { ZERO_USAGE, type Flag, type Level, type Track, type TranscriptTurn, type Usage } from "./types";
 
 export const BrainSignalsSchema = z.object({
@@ -221,6 +221,8 @@ export function guardSentence(sentence: string, accepted: string[], ctx: GuardCo
   const banned = bannedPhrase(sentence);
   if (banned) return `banned phrase "${banned}"`;
   if (unspeakable(sentence)) return "markdown or symbols";
+  if (SCORING_TALK.test(sentence)) return "talks about scoring";
+  if (CLAIMS_HUMAN.test(sentence)) return "claims to be human";
   if (quotesCandidate(sentence, ctx.candidateTexts)) return "reads the candidate's words back";
   if (leaksKeyPoint(sentence, ctx.keyPoints)) return "hints at a reference point";
   if (isQuestion && (ctx.bridgeOnly || accepted.some((s) => s.includes("?")))) return "a second question";
