@@ -7,6 +7,7 @@ import { NextResponse } from "next/server";
 import { adminGate, devGate } from "@/server/admin/gate";
 import { authConfig, type AppSessionUser } from "@/server/auth/config";
 import { problem } from "@/server/http";
+import { isSameOrigin } from "@/server/origin";
 import { X_ROBOTS_TAG } from "@/lib/site";
 
 const { auth } = NextAuth(authConfig);
@@ -28,6 +29,11 @@ export const proxy = auth((req) => tagged(decide(req)));
 
 function decide(req: NextAuthRequest): Response {
   const { pathname } = req.nextUrl;
+  // Anything that can change state must come from this site. Auth.js has its own CSRF token.
+  const reads = req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS";
+  if (!reads && !pathname.startsWith("/api/auth") && !isSameOrigin(req)) {
+    return problem(403, "cross_origin", "This request must come from the site itself.");
+  }
   if (PUBLIC_PATHS.some((re) => re.test(pathname))) return NextResponse.next();
   const dev = devGate(pathname, process.env.NODE_ENV);
   if (dev === "next") return NextResponse.next();

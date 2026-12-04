@@ -5,7 +5,11 @@ import { notFound, unstable_rethrow } from "next/navigation";
 import type { AppSessionUser } from "@/server/auth/config";
 import { errorResponse, json, problem } from "@/server/http";
 import { LIMITS, checkRate, clientIp, tooManyRequests, type RateRule } from "@/server/rate-limit";
+import { isSameOrigin } from "@/server/origin";
+import { withRequestId } from "@/server/request-context";
 import { adminFrom, type AdminUser } from "./gate";
+
+export { isSameOrigin };
 
 export { adminFrom, adminGate, isDevPreviewPublic, ADMIN_PATH, DEV_PREVIEW_PATH, type AdminUser, type GateDecision } from "./gate";
 
@@ -25,22 +29,6 @@ export async function requireAdminPage(get: SessionGetter = sessionUser): Promis
   return admin;
 }
 
-/** Same-origin check: blocks cross-site requests; writes must carry a matching Origin header. */
-export function isSameOrigin(req: Request): boolean {
-  const site = req.headers.get("sec-fetch-site");
-  if (site && site !== "same-origin" && site !== "none") return false;
-  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
-  const origin = req.headers.get("origin");
-  const write = req.method !== "GET" && req.method !== "HEAD";
-  if (!origin) return !write;
-  if (!host) return false;
-  try {
-    return new URL(origin).host === host;
-  } catch {
-    return false;
-  }
-}
-
 export const ADMIN_LIMITS = { read: LIMITS.adminRead, write: LIMITS.adminWrite, export: LIMITS.adminExport } as const;
 
 export const notFoundProblem = () => problem(404, "not_found", "Not found.");
@@ -56,6 +44,10 @@ export async function adminRoute(
   handler: (admin: AdminUser) => Promise<Response | unknown>,
   get: SessionGetter = sessionUser,
 ): Promise<Response> {
+  return withRequestId(req, () => runAdmin(req, where, limit, handler, get));
+}
+
+async function runAdmin(req: Request, where: string, limit: RateRule, handler: (admin: AdminUser) => Promise<Response | unknown>, get: SessionGetter): Promise<Response> {
   try {
     const admin = adminFrom(await get());
     if (!admin) return notFoundProblem();

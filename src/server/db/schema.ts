@@ -257,11 +257,20 @@ export const overrides = pgTable(
   ],
 ).enableRLS();
 
-export const ADMIN_AUDIT_ACTIONS = ["override", "retry_scoring", "delete_candidate", "export_csv"] as const;
+export const ADMIN_AUDIT_ACTIONS = [
+  "override",
+  "retry_scoring",
+  "delete_candidate",
+  "export_csv",
+  "view_candidate",
+  "export_candidate",
+  "delete_candidate_data",
+] as const;
 export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[number];
 
 /**
- * Who did what in the admin dashboard. `target` is an interview id (or "candidates" for an export).
+ * Who did what, and when, in the admin dashboard. `target` is an interview id, a user id (whole-candidate
+ * export and delete) or "candidates" (the CSV export).
  * No candidate personal data is stored here, so a deleted candidate leaves no email behind.
  */
 export const adminAudit = pgTable(

@@ -60,7 +60,9 @@ describe("problem details", () => {
     const res = errorResponse(new HttpError(429, "rate_limited", "Slow down", undefined, { "Retry-After": "5" }), "t");
     expect(res.status).toBe(429);
     expect(res.headers.get("retry-after")).toBe("5");
-    expect(await problem(404, "not_found", "x").json()).toEqual({ type: "about:blank", title: "x", status: 404, code: "not_found" });
+    const plain = problem(404, "not_found", "x");
+    const body = await plain.json();
+    expect(body).toEqual({ type: "about:blank", title: "x", status: 404, code: "not_found", requestId: plain.headers.get("x-request-id") });
   });
 });
 

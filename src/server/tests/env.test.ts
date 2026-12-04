@@ -1,6 +1,7 @@
 // Startup environment check and the committed .env.example. Fake values only.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { dropBlankAuthEnv } from "@/server/auth/config";
 import { StartupEnvSchema, assertStartupEnv, checkStartupEnv } from "@/server/env";
 
 const GOOD = {
@@ -20,6 +21,15 @@ describe("startup environment", () => {
       missing: [],
       invalid: [],
     });
+  });
+
+  it("drops blank Auth.js host variables, which would otherwise switch host trust off", () => {
+    const env: Record<string, string | undefined> = { AUTH_URL: "", AUTH_TRUST_HOST: "  ", AUTH_SECRET: "" };
+    dropBlankAuthEnv(env);
+    expect(env).toEqual({ AUTH_SECRET: "" });
+    const set: Record<string, string | undefined> = { AUTH_URL: "https://app.example.test", AUTH_TRUST_HOST: "true" };
+    dropBlankAuthEnv(set);
+    expect(set).toEqual({ AUTH_URL: "https://app.example.test", AUTH_TRUST_HOST: "true" });
   });
 
   it("lists every missing name at once", () => {

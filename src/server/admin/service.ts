@@ -555,6 +555,13 @@ function conversationNotes(i: AdminInterviewRow, transcript: TranscriptItem[], n
   };
 }
 
+/** Opening a candidate's record, from the page or the API, is written to the audit log. */
+export async function viewCandidate(deps: AdminDeps, actor: AdminActor, interviewId: string): Promise<CandidateDetail | null> {
+  const detail = await getCandidateDetail(deps, interviewId);
+  if (detail) await deps.admin.insertAudit({ actorEmail: actor.email, action: "view_candidate", target: interviewId }, nowOf(deps));
+  return detail;
+}
+
 // ---------- Actions (each writes an audit row) ----------
 
 export async function overrideCriterion(

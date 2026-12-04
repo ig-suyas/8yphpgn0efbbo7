@@ -8,6 +8,7 @@
 //     or {"type":"error","problem":...} if it failed after speaking began.
 // Without streaming, plain JSON exactly as before.
 import { HttpError, errorResponse, json } from "@/server/http";
+import { currentRequestId } from "@/server/request-context";
 import { CandidateTurnSchema, NDJSON, StreamEventSchema, type StreamEvent } from "./public";
 
 export type SentenceSink = ((sentence: string, hint?: { slow?: boolean }) => void) | undefined;
@@ -17,10 +18,10 @@ export function wantsStream(req: Request): boolean {
   return (req.headers.get("accept") ?? "").toLowerCase().includes(NDJSON);
 }
 
-function problemOf(e: unknown, where: string): Extract<StreamEvent, { type: "error" }>["problem"] {
-  if (e instanceof HttpError) return { status: e.status, code: e.code, title: e.title, ...(e.detail ? { detail: e.detail } : {}) };
-  console.error(`[${where}] unexpected error after streaming began: ${e instanceof Error ? e.name : typeof e}`);
-  return { status: 500, code: "internal_error", title: "Something went wrong on our side.", detail: "Please try again in a moment." };
+function problemOf(e: unknown, where: string, requestId: string): Extract<StreamEvent, { type: "error" }>["problem"] {
+  if (e instanceof HttpError) return { status: e.status, code: e.code, title: e.title, ...(e.detail ? { detail: e.detail } : {}), requestId };
+  console.error(`[${where}] unexpected error after streaming began: ${e instanceof Error ? e.name : typeof e} requestId=${requestId}`);
+  return { status: 500, code: "internal_error", title: "Something went wrong on our side.", detail: "Please try again in a moment.", requestId };
 }
 
 const sayEvent = (s: { text: string; slow: boolean }): StreamEvent => (s.slow ? { type: "say", text: s.text, slow: true } : { type: "say", text: s.text });
@@ -36,6 +37,7 @@ export async function replyResponse(run: (onSentence: SentenceSink) => Promise<u
     }
   }
 
+  const requestId = currentRequestId();
   const queue: { text: string; slow: boolean }[] = [];
   let done: Done | null = null;
   // One pending waiter at a time; `poke` wakes it (or marks that something happened before it waited).
@@ -95,9 +97,9 @@ export async function replyResponse(run: (onSentence: SentenceSink) => Promise<u
       const d = done as Done | null;
       if (d?.ok) {
         const turn = CandidateTurnSchema.safeParse(d.value);
-        write(turn.success ? { type: "turn", turn: turn.data } : { type: "error", problem: problemOf(new Error("bad turn"), where) });
+        write(turn.success ? { type: "turn", turn: turn.data } : { type: "error", problem: problemOf(new Error("bad turn"), where, requestId) });
       } else {
-        write({ type: "error", problem: problemOf(d?.error, where) });
+        write({ type: "error", problem: problemOf(d?.error, where, requestId) });
       }
       controller.close();
     },

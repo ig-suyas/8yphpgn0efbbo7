@@ -4,14 +4,21 @@ import { after } from "next/server";
 import { requireUser } from "@/server/auth/session";
 import type { AppSessionUser } from "@/server/auth/config";
 import { DrizzleInterviewRepo } from "@/server/db/repo";
-import { errorResponse, json, parseOr422 } from "@/server/http";
+import { HttpError, errorResponse, json, parseOr422 } from "@/server/http";
 import { getLlm } from "@/server/llm";
+import { isSameOrigin } from "@/server/origin";
+import { withRequestId } from "@/server/request-context";
 import { clientIp, enforceRateLimit, type RateRule } from "@/server/rate-limit";
 import { assertCapacity, flushUsage } from "@/server/usage";
 import { timingFromEnv } from "./flow";
 import { InterviewIdSchema } from "./public";
 import { retryPendingReports, type ServiceDeps } from "./service";
 import { replyResponse, wantsStream, type SentenceSink } from "./stream";
+
+/** A signed-in cookie alone is not enough to change something: the request must come from this site. */
+function requireSameOrigin(req: Request): void {
+  if (!isSameOrigin(req)) throw new HttpError(403, "cross_origin", "This request must come from the site itself.");
+}
 
 export function productionDeps(): ServiceDeps {
   return { repo: new DrizzleInterviewRepo(), llm: getLlm, timing: timingFromEnv(), assertCapacity: () => assertCapacity() };
@@ -27,8 +34,13 @@ export async function candidateRoute(
   limit: RateRule,
   handler: (deps: ServiceDeps, user: AppSessionUser) => Promise<unknown>,
 ): Promise<Response> {
+  return withRequestId(req, () => runCandidate(req, where, limit, handler));
+}
+
+async function runCandidate(req: Request, where: string, limit: RateRule, handler: (deps: ServiceDeps, user: AppSessionUser) => Promise<unknown>): Promise<Response> {
   try {
     const user = await requireUser();
+    requireSameOrigin(req);
     await enforceRateLimit(limit, { user: user.id, ip: clientIp(req.headers) }, where);
     const deps = productionDeps();
     let handled = false;
@@ -57,9 +69,19 @@ export async function candidateAnswerRoute(
   limit: RateRule | null,
   handler: (deps: ServiceDeps, user: AppSessionUser, onSentence: SentenceSink) => Promise<unknown>,
 ): Promise<Response> {
+  return withRequestId(req, () => runAnswer(req, where, limit, handler));
+}
+
+async function runAnswer(
+  req: Request,
+  where: string,
+  limit: RateRule | null,
+  handler: (deps: ServiceDeps, user: AppSessionUser, onSentence: SentenceSink) => Promise<unknown>,
+): Promise<Response> {
   let user: AppSessionUser;
   try {
     user = await requireUser();
+    requireSameOrigin(req);
     if (limit) await enforceRateLimit(limit, { user: user.id, ip: clientIp(req.headers) }, where);
   } catch (e) {
     unstable_rethrow(e);

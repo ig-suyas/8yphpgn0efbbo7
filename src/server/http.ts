@@ -1,5 +1,6 @@
 // Problem-details (RFC 9457) errors and safe JSON body parsing for route handlers.
 import { z } from "zod";
+import { currentRequestId } from "./request-context";
 
 export class HttpError extends Error {
   readonly status: number;
@@ -25,21 +26,24 @@ export function problem(
   title: string,
   detail?: string,
   headers: Record<string, string> = {},
+  requestId: string = currentRequestId(),
 ): Response {
   const body: Record<string, unknown> = { type: "about:blank", title, status, code };
   if (detail) body.detail = detail;
+  body.requestId = requestId;
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/problem+json", "Cache-Control": "no-store", ...headers },
+    headers: { "Content-Type": "application/problem+json", "Cache-Control": "no-store", "X-Request-Id": requestId, ...headers },
   });
 }
 
 /** Turn any thrown value into a problem response. Unknown errors are logged without details and return 500. */
 export function errorResponse(e: unknown, where: string): Response {
-  if (e instanceof HttpError) return problem(e.status, e.code, e.title, e.detail, e.headers);
+  const requestId = currentRequestId();
+  if (e instanceof HttpError) return problem(e.status, e.code, e.title, e.detail, e.headers, requestId);
   const name = e instanceof Error ? e.name : typeof e;
-  console.error(`[${where}] unexpected error: ${name}`);
-  return problem(500, "internal_error", "Something went wrong on our side.", "Please try again in a moment.");
+  console.error(`[${where}] unexpected error: ${name} requestId=${requestId}`);
+  return problem(500, "internal_error", "Something went wrong on our side.", "Please try again in a moment.", {}, requestId);
 }
 
 export function json(data: unknown, status = 200): Response {
@@ -49,18 +53,40 @@ export function json(data: unknown, status = 200): Response {
   });
 }
 
+/** Read a request body with a hard byte cap, also when Content-Length is missing or wrong. */
+export async function readBytes(req: Request, max: number, tooLarge: () => HttpError): Promise<ArrayBuffer> {
+  if (Number(req.headers.get("content-length") ?? "0") > max) throw tooLarge();
+  if (!req.body) return new ArrayBuffer(0);
+  const reader = req.body.getReader();
+  const parts: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await reader.cancel().catch(() => {});
+      throw tooLarge();
+    }
+    parts.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.byteLength;
+  }
+  return out.buffer;
+}
+
 /** Read a JSON body with a byte limit and validate it with zod. */
 export async function readJson<S extends z.ZodType>(req: Request, schema: S, maxBytes: number): Promise<z.infer<S>> {
   const type = req.headers.get("content-type") ?? "";
   if (!type.toLowerCase().startsWith("application/json")) {
     throw new HttpError(415, "unsupported_media_type", "Send the request body as JSON.");
   }
-  const declared = Number(req.headers.get("content-length") ?? "0");
-  if (declared > maxBytes) throw new HttpError(413, "payload_too_large", "The request is too large.");
-  const text = await req.text();
-  if (new TextEncoder().encode(text).length > maxBytes) {
-    throw new HttpError(413, "payload_too_large", "The request is too large.");
-  }
+  const tooLarge = () => new HttpError(413, "payload_too_large", "The request is too large.");
+  const text = new TextDecoder().decode(await readBytes(req, maxBytes, tooLarge));
   let data: unknown;
   try {
     data = JSON.parse(text);

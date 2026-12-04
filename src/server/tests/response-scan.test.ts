@@ -145,7 +145,7 @@ describe("candidate API responses", () => {
   });
 
   it("have only the allowed fields", () => {
-    const allowed = new Set<string>([...CANDIDATE_RESPONSE_FIELDS, ...STREAM_EVENT_FIELDS, "interview", "type", "status", "code", "title", "detail"]);
+    const allowed = new Set<string>([...CANDIDATE_RESPONSE_FIELDS, ...STREAM_EVENT_FIELDS, "interview", "type", "status", "code", "title", "detail", "requestId"]);
     for (const b of bodies) {
       const values = b.text.trim().split("\n").map((line) => JSON.parse(line) as unknown);
       const keys = values.flatMap((v) => [...allKeys(v)]);

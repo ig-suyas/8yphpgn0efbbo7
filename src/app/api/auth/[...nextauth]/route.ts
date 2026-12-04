@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { handlers } from "@/server/auth";
 import { errorResponse } from "@/server/http";
 import { LIMITS, clientIp, enforceRateLimit } from "@/server/rate-limit";
+import { withRequestId } from "@/server/request-context";
 
 const SIGN_IN_PATH = /^\/api\/auth\/(signin|callback)(\/|$)/;
 
@@ -11,7 +12,7 @@ async function limited(req: NextRequest, next: (req: NextRequest) => Promise<Res
     try {
       await enforceRateLimit(LIMITS.signIn, { ip: clientIp(req.headers) });
     } catch (e) {
-      return errorResponse(e, "auth");
+      return withRequestId(req, () => errorResponse(e, "auth"));
     }
   }
   return next(req);

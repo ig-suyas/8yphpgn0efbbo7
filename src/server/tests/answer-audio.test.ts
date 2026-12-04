@@ -93,7 +93,7 @@ function audioRequest(
   form.append("durationMs", String(o.durationMs ?? 6000));
   form.append("peakLevel", String(o.peakLevel ?? 0.4));
   for (const [k, v] of Object.entries(o.extra ?? {})) form.append(k, v);
-  return new Request(`http://localhost/api/interviews/${id}/answer-audio`, { method: "POST", body: form });
+  return new Request(`http://localhost/api/interviews/${id}/answer-audio`, { method: "POST", headers: { host: "localhost", origin: "http://localhost" }, body: form });
 }
 
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) }) as never;
@@ -151,7 +151,7 @@ describe("POST /api/interviews/:id/answer-audio", () => {
     const textRes = await textPOST(
       new Request(`http://localhost/api/interviews/${id2}/answer`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", host: "localhost", origin: "http://localhost" },
         body: JSON.stringify({ idempotencyKey: `text-${crypto.randomUUID()}`, text: LONG_ANSWER }),
       }),
       ctx(id2),
@@ -194,7 +194,7 @@ describe("POST /api/interviews/:id/answer-audio", () => {
   it("rejects a non-multipart body, a non-audio type and a renamed non-audio file (415)", async () => {
     const id = await atCore();
     const json = await audioPOST(
-      new Request(`http://localhost/api/interviews/${id}/answer-audio`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }),
+      new Request(`http://localhost/api/interviews/${id}/answer-audio`, { method: "POST", headers: { "content-type": "application/json", host: "localhost", origin: "http://localhost" }, body: "{}" }),
       ctx(id),
     );
     expect(json.status).toBe(415);
@@ -245,7 +245,7 @@ describe("POST /api/interviews/:id/answer-audio", () => {
     for (let i = 0; i < 70; i++) {
       // Invalid bodies still count: the per-request limit (sized for answer chunks) is checked before any work.
       const res = await audioPOST(
-        new Request(`http://localhost/api/interviews/${id}/answer-audio`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }),
+        new Request(`http://localhost/api/interviews/${id}/answer-audio`, { method: "POST", headers: { "content-type": "application/json", host: "localhost", origin: "http://localhost" }, body: "{}" }),
         ctx(id),
       );
       last = res.status;
@@ -465,7 +465,7 @@ describe("streamed replies (Accept: application/x-ndjson)", () => {
     const res = await textPOST(
       new Request(`http://localhost/api/interviews/${id}/answer`, {
         method: "POST",
-        headers: { "content-type": "application/json", accept: NDJSON },
+        headers: { "content-type": "application/json", accept: NDJSON, host: "localhost", origin: "http://localhost" },
         body: JSON.stringify({ idempotencyKey: `text-${crypto.randomUUID()}`, text: LONG_ANSWER }),
       }),
       ctx(id),
@@ -495,7 +495,7 @@ describe("streamed replies (Accept: application/x-ndjson)", () => {
 });
 
 describe("Groq speech-to-text client", () => {
-  const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+  const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json", host: "localhost", origin: "http://localhost" } });
   const audio = new Blob([webm()], { type: "audio/webm" });
 
   it("sends whisper settings: model, language en, temperature 0, verbose_json, prompt", async () => {

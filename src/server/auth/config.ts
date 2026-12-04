@@ -6,6 +6,18 @@ import Google from "next-auth/providers/google";
 /** Short-lived cookie set when the candidate continues past the demo notice. */
 export const CONSENT_COOKIE = "wf_consent";
 
+/**
+ * Auth.js reads `AUTH_URL ?? AUTH_TRUST_HOST ?? VERCEL ?? ...`, so a blank line copied from
+ * .env.example (`AUTH_URL=`) would turn host trust off and break every session. Blank means unset.
+ */
+export function dropBlankAuthEnv(env: Record<string, string | undefined>): void {
+  for (const name of ["AUTH_URL", "AUTH_TRUST_HOST"]) {
+    if (env[name] !== undefined && !env[name]?.trim()) delete env[name];
+  }
+}
+// Runs before NextAuth() in both the proxy and the full setup, which import this module first.
+dropBlankAuthEnv(process.env);
+
 /** Fields this app keeps in the JWT and session. */
 export interface AppToken {
   uid?: string;

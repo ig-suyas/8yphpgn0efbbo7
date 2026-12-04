@@ -95,13 +95,13 @@ export const SayEventSchema = z.strictObject({
 export const TurnEventSchema = z.strictObject({ type: z.literal("turn"), turn: CandidateTurnSchema });
 export const ErrorEventSchema = z.strictObject({
   type: z.literal("error"),
-  problem: z.strictObject({ status: z.number().int(), code: z.string(), title: z.string(), detail: z.string().optional() }),
+  problem: z.strictObject({ status: z.number().int(), code: z.string(), title: z.string(), detail: z.string().optional(), requestId: z.string().optional() }),
 });
 export const StreamEventSchema = z.discriminatedUnion("type", [SayEventSchema, TurnEventSchema, ErrorEventSchema]);
 export type StreamEvent = z.infer<typeof StreamEventSchema>;
 
 /** Field names a stream event may add on top of CANDIDATE_RESPONSE_FIELDS. */
-export const STREAM_EVENT_FIELDS = ["type", "text", "slow", "turn", "problem", "code", "title", "detail"] as const;
+export const STREAM_EVENT_FIELDS = ["type", "text", "slow", "turn", "problem", "code", "title", "detail", "requestId"] as const;
 
 /**
  * Reply to one chunk of a spoken answer: received, plus a hint about how the chunk ended so the

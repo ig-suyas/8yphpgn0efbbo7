@@ -9,7 +9,7 @@
 import { z } from "zod";
 import { RawSignalsSchema } from "@/lib/integrity";
 import { AUDIO_CONTENT_TYPES, VOICE_CONFIG } from "@/lib/voice/config";
-import { HttpError, parseOr422 } from "@/server/http";
+import { HttpError, parseOr422, readBytes } from "@/server/http";
 import { DEFAULT_TIMING, classifyAnswer, isIdle } from "@/server/interview/flow";
 import { ANSWER_MAX_CHARS, AnswerBodySchema, ReplyTimingSchema, type CandidateTurn, type ChunkAck } from "@/server/interview/public";
 import type { InterviewRecord } from "@/server/interview/repo";
@@ -75,31 +75,6 @@ export function audioMode(input: Pick<AudioAnswerInput, "part" | "final">): Audi
 
 const tooLarge = () => new HttpError(413, "payload_too_large", "That answer is too long to send.", "Please try a shorter answer, or type it.");
 
-/** Read the request body with a hard byte cap (also when Content-Length is missing or wrong). */
-async function readCapped(req: Request, max: number): Promise<ArrayBuffer> {
-  if (!req.body) return new ArrayBuffer(0);
-  const reader = req.body.getReader();
-  const parts: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > max) {
-      await reader.cancel().catch(() => {});
-      throw tooLarge();
-    }
-    parts.push(value);
-  }
-  const out = new Uint8Array(total);
-  let at = 0;
-  for (const p of parts) {
-    out.set(p, at);
-    at += p.byteLength;
-  }
-  return out.buffer;
-}
-
 /** Container magic bytes for the allowed types (a renamed text file is rejected). */
 export function sniffAudio(head: Uint8Array): (typeof AUDIO_CONTENT_TYPES)[number] | null {
   const ascii = (from: number, to: number) => String.fromCharCode(...head.subarray(from, to));
@@ -116,9 +91,7 @@ export async function readAudioForm(req: Request): Promise<AudioAnswerInput> {
   if (!type.toLowerCase().startsWith("multipart/form-data")) {
     throw new HttpError(415, "unsupported_media_type", "Send the answer as multipart form data.");
   }
-  const declared = Number(req.headers.get("content-length") ?? "0");
-  if (declared > MAX_AUDIO_BODY_BYTES) throw tooLarge();
-  const raw = await readCapped(req, MAX_AUDIO_BODY_BYTES);
+  const raw = await readBytes(req, MAX_AUDIO_BODY_BYTES, tooLarge);
 
   let form: FormData;
   try {

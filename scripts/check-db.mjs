@@ -96,6 +96,17 @@ try {
   } else {
     console.log("OK   phase 8b columns and closing stage present");
   }
+
+  // Phase 9 (migration 0005): audit actions for viewing, exporting and deleting a candidate.
+  const audit = await sql`
+    select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'admin_audit_action_check'`;
+  const actions = ["view_candidate", "export_candidate", "delete_candidate_data"];
+  if (!audit.some((r) => actions.every((a) => String(r.def).includes(a)))) {
+    console.log("FAIL phase 9: audit actions missing (run npm run db:migrate)");
+    failed = true;
+  } else {
+    console.log("OK   phase 9 audit actions present");
+  }
 } catch (e) {
   console.log(`FAIL connection code=${e?.code ?? "unknown"}`);
   failed = true;
