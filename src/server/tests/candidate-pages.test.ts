@@ -60,7 +60,7 @@ describe("the site is private", () => {
   it("the proxy also tags its own responses", async () => {
     const { readFileSync } = await import("node:fs");
     const src = readFileSync("src/proxy.ts", "utf8");
-    expect(src).toMatch(/auth\(\(req\) => tagged\(decide\(req\)\)\)/);
+    expect(src).toMatch(/auth\(async \(req\) => tagged\(await decide\(req\)\)\)/);
     expect(src).toMatch(/headers\.set\("X-Robots-Tag", X_ROBOTS_TAG\)/);
   });
 

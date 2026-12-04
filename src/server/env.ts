@@ -43,6 +43,8 @@ export const StartupEnvSchema = ServerEnvSchema.extend({
   INACTIVITY_LIMIT_MINUTES: optionalMinutes,
   QUESTION_SOFT_LIMIT_MINUTES: optionalMinutes,
   NEXT_PUBLIC_INTERVIEWER_AVATAR: blank(z.enum(["on", "off"]).optional()),
+  /** The admin password for /admin (secret). Unset: only Google admins (ADMIN_EMAILS) can get in. */
+  ADMIN_PASSWORD: blank(z.string().min(8).max(200).optional()),
 });
 
 export interface EnvProblems {

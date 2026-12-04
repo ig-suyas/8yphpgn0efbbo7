@@ -107,6 +107,15 @@ try {
   } else {
     console.log("OK   phase 9 audit actions present");
   }
+
+  // Phase 3B (migration 0006): audit actions for the admin password sign-in and sign-out.
+  const pwActions = ["admin_login", "admin_login_failed", "admin_sign_out"];
+  if (!audit.some((r) => pwActions.every((a) => String(r.def).includes(`'${a}'`)))) {
+    console.log("FAIL phase 3b: admin password audit actions missing (run npm run db:migrate)");
+    failed = true;
+  } else {
+    console.log("OK   phase 3b admin password audit actions present");
+  }
 } catch (e) {
   console.log(`FAIL connection code=${e?.code ?? "unknown"}`);
   failed = true;

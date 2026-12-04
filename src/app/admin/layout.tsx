@@ -1,4 +1,4 @@
-// Admin area. The proxy already answers 404 to non-admins; this checks again on the server.
+// Admin area. The proxy shows the password page to anyone without an admin session; this checks again on the server.
 import type { Metadata } from "next";
 import { AdminHeader } from "@/components/admin/admin-header";
 import { AdminMotion } from "@/components/admin/motion";

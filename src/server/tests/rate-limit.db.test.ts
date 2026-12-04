@@ -8,7 +8,7 @@ import { getDb } from "@/server/db/client";
 import { DrizzleRateStore } from "@/server/db/rate-store";
 import { dailyUsage, rateLimits } from "@/server/db/schema";
 import { DrizzleUsageStore } from "@/server/db/usage-store";
-import { checkRate, setRateStore } from "@/server/rate-limit";
+import { checkRate, isRateExhausted, setRateStore } from "@/server/rate-limit";
 
 const run = `dbtest-${randomUUID().slice(0, 8)}`;
 const DAY = "2001-01-01";
@@ -49,6 +49,31 @@ describe("rate limits in Postgres", () => {
     await store.prune(Date.now());
     const left = await getDb().select().from(rateLimits).where(eq(rateLimits.key, key));
     expect(left).toHaveLength(1);
+  });
+});
+
+describe("failure-only limits in Postgres (admin password lockout)", () => {
+  it("peeks without counting, and locks once the failures reach the limit", async () => {
+    const store = new DrizzleRateStore();
+    const now = Date.now();
+    const key = `${run}:peek`;
+    const hit = { key, windowStart: Math.floor(now / 900_000) * 900_000, expiresAt: Math.floor(now / 900_000) * 900_000 + 900_000 };
+    expect(await store.peek([hit], now)).toEqual([0]);
+    await store.increment([hit], now);
+    expect(await store.peek([hit], now)).toEqual([1]);
+    expect(await store.peek([hit], now)).toEqual([1]);
+
+    setRateStore(store);
+    const rule = { name: `${run}-pw`, windowMs: 900_000, perUser: 5, perIp: 5 };
+    const ip = { ip: "203.0.113.9" };
+    for (let i = 0; i < 5; i++) {
+      expect((await isRateExhausted(rule, ip, rule.name, now)).ok).toBe(true);
+      await checkRate(rule, ip, rule.name, now);
+    }
+    const locked = await isRateExhausted(rule, ip, rule.name, now);
+    expect(locked.ok).toBe(false);
+    expect(locked.retryAfterSec).toBeGreaterThan(0);
+    expect((await isRateExhausted(rule, { ip: "203.0.113.10" }, rule.name, now)).ok).toBe(true);
   });
 });
 

@@ -5,11 +5,11 @@
 // inside the browser).
 //
 // Usage: npm run build && npm run qa:smoke            (all sections)
-//        node scripts/smoke.mjs --only=security|pages|soundcheck
+//        node scripts/smoke.mjs --only=security|admin|pages|soundcheck
 // Env: PW_EXECUTABLE (browser binary), SMOKE_PORT (default 3931), WIDTHS (default 1440,768,390).
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { chromium } from "playwright";
 import { domChecks } from "./qa-checks.mjs";
 import { SESSION_COOKIE, createTestSessions } from "./test-session.mjs";
@@ -185,7 +185,10 @@ async function pageChecks(candidate, admin, interviewId) {
     { path: `/admin/candidates/${interviewId}`, user: admin, private: true },
     // Streamed under cache components, so the status is already 200 when the not-found screen renders (admins only).
     { path: `/admin/candidates/${randomUUID()}`, user: admin, label: "/admin/candidates/<unknown>", heading: "Page not found" },
-    { path: "/admin", user: candidate, status: 404, label: "/admin (not an admin)" },
+    // Without an admin session every admin page shows the password page (same address, no admin data).
+    { path: "/admin", user: candidate, label: "/admin (not an admin): password page", heading: "Admin" },
+    { path: "/admin/candidates", user: null, label: "/admin/candidates (signed out): password page", heading: "Admin" },
+    { path: "/admin-access", user: null, status: 404, label: "/admin-access (direct visit)" },
   ];
   for (const width of WIDTHS) {
     for (const p of pages) {
@@ -223,6 +226,71 @@ async function pageChecks(candidate, admin, interviewId) {
         await context.close();
       }
     }
+  }
+}
+
+/**
+ * The admin password gate in a real browser: password page, wrong password, right password (read from
+ * ADMIN_PASSWORD, never printed), cookie flags, sign out. Requests carry a made-up IP so the audit rows
+ * written here can be found and removed afterwards, and so a lockout never touches anyone else.
+ */
+const SMOKE_IP = `198.51.100.${1 + Math.floor(Math.random() * 250)}`;
+const smokeIpHash = () => `ip:${createHmac("sha256", sessions.secret).update(`admin-audit|${SMOKE_IP}`).digest("hex").slice(0, 24)}`;
+
+async function adminPasswordChecks(width = 1440) {
+  const password = process.env.ADMIN_PASSWORD;
+  if (!password) {
+    report(false, "admin password gate", "ADMIN_PASSWORD is not set in .env.local");
+    return;
+  }
+  const api = await fetch(`${BASE}/api/admin/overview`, { headers: { "x-real-ip": SMOKE_IP } });
+  report(api.status === 404, "admin API without a session is refused", `${api.status}`);
+  const forged = await fetch(`${BASE}/api/admin/overview`, { headers: { "x-real-ip": SMOKE_IP, cookie: `wf_admin=${Date.now() + 3_600_000}.${"A".repeat(43)}` } });
+  report(forged.status === 404, "admin API with a forged cookie is refused", `${forged.status}`);
+  const cross = await fetch(`${BASE}/api/admin-session`, { method: "POST", headers: { "x-real-ip": SMOKE_IP, origin: "https://evil.example", "content-type": "application/json" }, body: "{}" });
+  report(cross.status === 403, "cross-site password POST refused", `${cross.status}`);
+
+  const context = await newContext(width, null, { extraHTTPHeaders: { "x-real-ip": SMOKE_IP } });
+  const page = await context.newPage();
+  const errors = watch(page);
+  const bodies = [];
+  page.on("response", (r) => r.url().includes("/api/admin-session") && r.text().then((t) => bodies.push(t, JSON.stringify(r.headers())), () => {}));
+  try {
+    await page.goto(`${BASE}/admin/candidates`, { waitUntil: "networkidle" });
+    const field = page.getByLabel("Password");
+    report((await field.count()) === 1 && (await page.locator("main").innerText()).split(/\n/).filter(Boolean).length <= 5, "password page: one field, one button, no hints", (await page.locator("main").innerText()).replace(/\s+/g, " ").slice(0, 80));
+    await field.fill(`${password}-not-it`);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByText("That password did not work.").waitFor({ timeout: 10_000 });
+    report(await page.getByText("That password did not work.").isVisible(), "wrong password: calm message, still on the password page");
+    report((await context.cookies()).every((c) => c.name !== "wf_admin"), "wrong password sets no admin cookie");
+
+    await field.fill(password);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.waitForSelector("header nav[aria-label=Admin]", { timeout: 20_000 });
+    report(page.url() === `${BASE}/admin/candidates` && (await page.locator("header nav[aria-label=Admin]").count()) === 1, "right password: the requested admin page opens");
+    const cookie = (await context.cookies()).find((c) => c.name === "wf_admin");
+    report(Boolean(cookie?.httpOnly && cookie.secure && cookie.sameSite === "Lax" && cookie.expires * 1000 - Date.now() > 11.9 * 3_600_000 && cookie.expires * 1000 - Date.now() <= 12 * 3_600_000), "admin cookie is HttpOnly, Secure, SameSite=Lax, 12 hours", cookie ? `httpOnly=${cookie.httpOnly} secure=${cookie.secure} sameSite=${cookie.sameSite}` : "not set");
+    const apiWith = await page.evaluate(() => fetch("/api/admin/overview").then((r) => r.status));
+    report(apiWith === 200, "admin API accepts the password session", `${apiWith}`);
+
+    await page.getByRole("button", { name: /^Account/ }).click();
+    await Promise.all([page.waitForURL(`${BASE}/admin`), page.getByRole("menuitem", { name: "Sign out" }).click()]);
+    await page.getByLabel("Password").waitFor({ timeout: 15_000 });
+    report((await context.cookies()).every((c) => c.name !== "wf_admin"), "sign out clears the admin cookie and shows the password page");
+    const html = await page.content();
+    report(![html, ...bodies].some((t) => t.includes(password)), "the password is in no page or response");
+    // The wrong attempt's 401 is expected (the browser logs every failed request); nothing else may appear.
+    const real = errors.filter((e) => !/status of 401/.test(e));
+    report(real.length === 0, "no console errors on the password page", real.slice(0, 2).join(" | "));
+    const rows = await sessions.sql`select action from admin_audit where actor_email = 'admin-password' and target = ${smokeIpHash()} order by created_at`;
+    const actions = rows.map((r) => r.action).join(",");
+    report(actions === "admin_login_failed,admin_login,admin_sign_out", "audit log: failure, login, sign out (actor admin-password, IP hash)", actions);
+  } catch (e) {
+    report(false, "admin password gate", e.message.split(/\n/)[0].slice(0, 160));
+  } finally {
+    await context.close();
+    await sessions.sql`delete from admin_audit where actor_email = 'admin-password' and target = ${smokeIpHash()}`.catch(() => report(false, "cleanup of admin password audit rows"));
   }
 }
 
@@ -344,6 +412,7 @@ try {
     await securityChecks(candidate);
     await signInRedirect();
   }
+  if (!only || only === "security" || only === "admin") await adminPasswordChecks();
   if (!only || only === "pages") await pageChecks(candidate, admin, interview.interviewId);
   if (!only || only === "soundcheck") await soundCheck(candidate);
 } catch (e) {

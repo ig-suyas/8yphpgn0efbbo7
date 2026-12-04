@@ -26,7 +26,7 @@ const contents = files.map((f) => [f, readFileSync(f, "latin1")]);
 
 const checks = [];
 const value = (name) => process.env[name]?.trim();
-for (const name of ["GROQ_API_KEY", "STT_API_KEY", "AUTH_SECRET", "AUTH_GOOGLE_SECRET", "DATABASE_URL"]) {
+for (const name of ["GROQ_API_KEY", "STT_API_KEY", "AUTH_SECRET", "AUTH_GOOGLE_SECRET", "DATABASE_URL", "ADMIN_PASSWORD"]) {
   if (value(name)) checks.push([`value of ${name}`, (text) => text.includes(value(name))]);
   else console.log(`SKIP value of ${name}: not set here`);
 }

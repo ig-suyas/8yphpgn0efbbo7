@@ -43,6 +43,13 @@
       "when": 1796391329485,
       "tag": "0005_phase9_audit",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796396294127,
+      "tag": "0006_phase3b_admin_password",
+      "breakpoints": true
     }
   ]
 }

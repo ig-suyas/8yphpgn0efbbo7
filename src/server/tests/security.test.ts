@@ -76,6 +76,9 @@ const ROUTES: Route[] = [
   { file: "admin/interviews/[id]", method: "DELETE", kind: "admin", byId: true, handler: await load(import("@/app/api/admin/interviews/[id]/route"), "DELETE") },
   { file: "admin/interviews/[id]/overrides", method: "POST", kind: "admin", byId: true, handler: await load(import("@/app/api/admin/interviews/[id]/overrides/route"), "POST") },
   { file: "admin/interviews/[id]/retry", method: "POST", kind: "admin", byId: true, handler: await load(import("@/app/api/admin/interviews/[id]/retry/route"), "POST") },
+  // The admin password way in: public by design, same-origin only, rate limited (admin-password.test.ts).
+  { file: "admin-session", method: "POST", kind: "public", handler: await load(import("@/app/api/admin-session/route"), "POST") },
+  { file: "admin-session", method: "DELETE", kind: "public", handler: await load(import("@/app/api/admin-session/route"), "DELETE") },
   { file: "health", method: "GET", kind: "public", handler: await load(import("@/app/api/health/route"), "GET") },
   { file: "visit", method: "POST", kind: "public", handler: await load(import("@/app/api/visit/route"), "POST") },
   // Auth.js's own routes (CSRF token, state and PKCE are its job); only the sign-in rate limit is ours.

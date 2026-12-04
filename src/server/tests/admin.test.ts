@@ -140,26 +140,29 @@ describe("admin guard", () => {
     expect(adminFrom(null, admins)).toBeNull();
   });
 
-  it("proxy gate: 404 for signed-out and non-admin users on pages and APIs", () => {
+  it("proxy gate: password page for pages and 404 for APIs without an admin session", () => {
     for (const path of ["/admin", "/admin/", "/admin/candidates", "/admin/candidates/abc"]) {
-      expect(adminGate(path, null, admins)).toBe("not_found_page");
-      expect(adminGate(path, plainUser, admins)).toBe("not_found_page");
-      expect(adminGate(path, adminUser, admins)).toBe("next");
+      expect(adminGate(path, null, false, admins)).toBe("password_page");
+      expect(adminGate(path, plainUser, false, admins)).toBe("password_page");
+      expect(adminGate(path, adminUser, false, admins)).toBe("next");
+      expect(adminGate(path, null, true, admins)).toBe("next");
     }
     for (const path of ["/api/admin/overview", "/api/admin/interviews/x/retry"]) {
-      expect(adminGate(path, undefined, admins)).toBe("not_found_api");
-      expect(adminGate(path, plainUser, admins)).toBe("not_found_api");
-      expect(adminGate(path, adminUser, admins)).toBe("next");
+      expect(adminGate(path, undefined, false, admins)).toBe("not_found_api");
+      expect(adminGate(path, plainUser, false, admins)).toBe("not_found_api");
+      expect(adminGate(path, adminUser, false, admins)).toBe("next");
+      expect(adminGate(path, plainUser, true, admins)).toBe("next");
     }
-    expect(adminGate("/administrator", null, admins)).toBeNull();
-    expect(adminGate("/start", null, admins)).toBeNull();
+    expect(adminGate("/administrator", null, false, admins)).toBeNull();
+    expect(adminGate("/admin-access", null, false, admins)).toBeNull();
+    expect(adminGate("/start", null, true, admins)).toBeNull();
   });
 
   it("page guard renders the 404 page for non-admins", async () => {
     vi.stubEnv("ADMIN_EMAILS", ADMIN);
     const digest = async (get: () => Promise<unknown>) => {
       try {
-        await requireAdminPage(get as never);
+        await requireAdminPage(get as never, async () => false);
         return "allowed";
       } catch (e) {
         return (e as { digest?: string }).digest;

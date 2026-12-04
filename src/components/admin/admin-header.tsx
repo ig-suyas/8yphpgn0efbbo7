@@ -14,6 +14,15 @@ export interface HeaderUser {
   name: string | null;
   email: string;
   image: string | null;
+  /** "password": signed in with the admin password; Sign out ends that session (not a Google one). */
+  via?: "google" | "password";
+}
+
+/** Ends the admin password session, then shows the password page again. */
+async function passwordSignOut() {
+  await fetch("/api/admin-session", { method: "DELETE", credentials: "same-origin" }).catch(() => null);
+  // A full load, so no admin data stays in the client router cache.
+  window.location.replace(new URL("/admin", window.location.origin));
 }
 
 export interface NavLink {
@@ -179,7 +188,11 @@ export function AccountMenu({ user, preview = false, links = [] }: { user: Heade
           <div className="px-3 pb-3 pt-2" role="none">
             <p className="text-xs text-ink-soft">Signed in as</p>
             {user.name ? <p className="mt-1 truncate text-sm font-medium text-ink">{user.name}</p> : null}
-            <p className="truncate text-sm text-ink-soft">{user.email}</p>
+            {user.via === "password" ? (
+              <p className="truncate text-sm text-ink-soft">Admin password</p>
+            ) : (
+              <p className="truncate text-sm text-ink-soft">{user.email}</p>
+            )}
           </div>
           {links.length ? (
             <div className="border-t border-line py-2" role="none">
@@ -198,7 +211,20 @@ export function AccountMenu({ user, preview = false, links = [] }: { user: Heade
             </div>
           ) : null}
           <div className="border-t border-line pt-2" role="none">
-            <form action={preview ? undefined : signOutAction} role="none" onSubmit={preview ? (e) => e.preventDefault() : undefined}>
+            <form
+              action={preview || user.via === "password" ? undefined : signOutAction}
+              role="none"
+              onSubmit={
+                preview
+                  ? (e) => e.preventDefault()
+                  : user.via === "password"
+                    ? (e) => {
+                        e.preventDefault();
+                        void passwordSignOut();
+                      }
+                    : undefined
+              }
+            >
               <button
                 type="submit"
                 role="menuitem"

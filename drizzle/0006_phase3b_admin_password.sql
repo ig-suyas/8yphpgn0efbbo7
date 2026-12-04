@@ -1,0 +1,2 @@
+ALTER TABLE "admin_audit" DROP CONSTRAINT "admin_audit_action_check";--> statement-breakpoint
+ALTER TABLE "admin_audit" ADD CONSTRAINT "admin_audit_action_check" CHECK ("admin_audit"."action" in ('override', 'retry_scoring', 'delete_candidate', 'export_csv', 'view_candidate', 'export_candidate', 'delete_candidate_data', 'admin_login', 'admin_login_failed', 'admin_sign_out'));

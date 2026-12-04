@@ -1,6 +1,7 @@
 // Admin access, checked on the server for every admin page, API route and action.
-// Admin = signed-in session whose email is verified and listed in ADMIN_EMAILS (case-insensitive).
-// Anyone else (signed out included) gets a 404, never a 403, so nothing reveals that /admin exists.
+// Admin = signed-in session whose email is verified and listed in ADMIN_EMAILS (case-insensitive), or a
+// valid admin-password session cookie (password-session.ts). Admin APIs answer 404 to anyone else; admin
+// pages are replaced by the password page in the proxy, and render the 404 page here as a second line.
 import { io } from "next/cache";
 import { notFound, unstable_rethrow } from "next/navigation";
 import type { AppSessionUser } from "@/server/auth/config";
@@ -8,11 +9,12 @@ import { errorResponse, json, problem } from "@/server/http";
 import { LIMITS, checkRate, clientIp, tooManyRequests, type RateRule } from "@/server/rate-limit";
 import { isSameOrigin } from "@/server/origin";
 import { withRequestId } from "@/server/request-context";
-import { adminFrom, type AdminUser } from "./gate";
+import { resolveAdmin, type AdminUser } from "./gate";
+import { hasPasswordSession } from "./password-session";
 
 export { isSameOrigin };
 
-export { adminFrom, adminGate, isDevPreviewPublic, ADMIN_PATH, DEV_PREVIEW_PATH, type AdminUser, type GateDecision } from "./gate";
+export { adminFrom, adminGate, resolveAdmin, PASSWORD_ADMIN, isDevPreviewPublic, ADMIN_PATH, DEV_PREVIEW_PATH, type AdminUser, type GateDecision } from "./gate";
 
 export type SessionGetter = () => Promise<Partial<AppSessionUser> | null | undefined>;
 
@@ -25,9 +27,17 @@ export const sessionUser: SessionGetter = async () => {
   return session?.user as Partial<AppSessionUser> | undefined;
 };
 
+/** Whether the current request carries a valid admin-password session (pages read the cookie store). */
+export type PasswordSessionGetter = () => Promise<boolean>;
+
+export const pagePasswordSession: PasswordSessionGetter = async () => {
+  const { headers } = await import("next/headers");
+  return hasPasswordSession(await headers());
+};
+
 /** Pages: returns the admin or renders the 404 page. */
-export async function requireAdminPage(get: SessionGetter = sessionUser): Promise<AdminUser> {
-  const admin = adminFrom(await get());
+export async function requireAdminPage(get: SessionGetter = sessionUser, password: PasswordSessionGetter = pagePasswordSession): Promise<AdminUser> {
+  const admin = resolveAdmin(await get(), await password());
   if (!admin) notFound();
   return admin;
 }
@@ -52,7 +62,7 @@ export async function adminRoute(
 
 async function runAdmin(req: Request, where: string, limit: RateRule, handler: (admin: AdminUser) => Promise<Response | unknown>, get: SessionGetter): Promise<Response> {
   try {
-    const admin = adminFrom(await get());
+    const admin = resolveAdmin(await get(), await hasPasswordSession(req.headers));
     if (!admin) return notFoundProblem();
     if (!isSameOrigin(req)) return problem(403, "cross_origin", "This request must come from the dashboard itself.");
     const rate = await checkRate(limit, { user: admin.email, ip: clientIp(req.headers) }, where);

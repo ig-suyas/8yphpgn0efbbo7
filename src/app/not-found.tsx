@@ -1,4 +1,4 @@
-// The app's 404 page. Also what non-admins see on /admin (by design, the same page as any missing URL).
+// The app's 404 page (missing URLs, and the second-line answer of admin pages without an admin session).
 import type { Metadata } from "next";
 import { SiteFooter, SiteHeader } from "@/components/candidate/chrome";
 import { NotFoundState } from "@/components/candidate/states";

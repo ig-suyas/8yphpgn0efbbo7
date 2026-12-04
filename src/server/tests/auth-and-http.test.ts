@@ -137,6 +137,9 @@ describe("rate limit", () => {
         seen.push(...hits.map((h) => h.key));
         throw new Error("connection refused");
       },
+      peek: async () => {
+        throw new Error("connection refused");
+      },
     });
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     const one = { ...limit, perUser: 1 };

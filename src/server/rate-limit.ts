@@ -39,6 +39,9 @@ export const LIMITS = {
   adminRead: rule("admin_read", MINUTE, 120, 240),
   adminWrite: rule("admin_write", MINUTE, 30, 60),
   adminExport: rule("admin_export", MINUTE, 10, 20),
+  /** Wrong admin passwords: 5 per IP per 15 minutes, and 30 per hour over everyone (subject user "all"). */
+  adminPasswordIp: rule("admin_password_ip", 15 * MINUTE, 5, 5),
+  adminPasswordGlobal: rule("admin_password_global", 60 * MINUTE, 30, 30),
 } as const;
 
 export interface RateHit {
@@ -50,6 +53,8 @@ export interface RateHit {
 export interface RateStore {
   /** Count one hit on each key in its window, atomically. Returns the new counts, in order. */
   increment(hits: readonly RateHit[], now: number): Promise<number[]>;
+  /** Current counts without counting a hit (0 for a key with no row in its window). */
+  peek(hits: readonly RateHit[], now: number): Promise<number[]>;
 }
 
 export class MemoryRateStore implements RateStore {
@@ -64,6 +69,13 @@ export class MemoryRateStore implements RateStore {
       row.count += 1;
       this.rows.set(id, row);
       return row.count;
+    });
+  }
+
+  async peek(hits: readonly RateHit[], now: number): Promise<number[]> {
+    return hits.map((h) => {
+      const row = this.rows.get(`${h.key}@${h.windowStart}`);
+      return row && row.expiresAt > now ? row.count : 0;
     });
   }
 
@@ -107,16 +119,21 @@ export interface RateResult {
   retryAfterSec: number;
 }
 
-/** Count one hit against `rule` for each subject given. `scope` separates routes that share a rule. */
-export async function checkRate(limit: RateRule, subjects: Subjects, scope = limit.name, now = Date.now()): Promise<RateResult> {
+function rateParts(limit: RateRule, subjects: Subjects, scope: string, now: number) {
   const windowStart = Math.floor(now / limit.windowMs) * limit.windowMs;
   const expiresAt = windowStart + limit.windowMs;
   const parts: { key: string; max: number }[] = [];
   if (subjects.user) parts.push({ key: hashKey(scope, "user", subjects.user), max: limit.perUser });
   if (subjects.ip) parts.push({ key: hashKey(scope, "ip", subjects.ip), max: limit.perIp });
-  if (!parts.length) return { ok: true, retryAfterSec: 0 };
-
   const hits = parts.map((p) => ({ key: p.key, windowStart, expiresAt }));
+  const retryAfterSec = Math.max(1, Math.ceil((expiresAt - now) / 1000));
+  return { parts, hits, retryAfterSec };
+}
+
+/** Count one hit against `rule` for each subject given. `scope` separates routes that share a rule. */
+export async function checkRate(limit: RateRule, subjects: Subjects, scope = limit.name, now = Date.now()): Promise<RateResult> {
+  const { parts, hits, retryAfterSec } = rateParts(limit, subjects, scope, now);
+  if (!parts.length) return { ok: true, retryAfterSec: 0 };
   let counts: number[];
   try {
     counts = await store.increment(hits, now);
@@ -125,7 +142,27 @@ export async function checkRate(limit: RateRule, subjects: Subjects, scope = lim
     counts = await fallback.increment(hits, now);
   }
   if (parts.every((p, i) => counts[i] <= p.max)) return { ok: true, retryAfterSec: 0 };
-  return { ok: false, retryAfterSec: Math.max(1, Math.ceil((expiresAt - now) / 1000)) };
+  return { ok: false, retryAfterSec };
+}
+
+/**
+ * Whether the subjects have already used up `rule` in this window, without counting a hit. For limits that
+ * count only failures (wrong passwords): check first, count with `checkRate` only when an attempt fails.
+ */
+export async function isRateExhausted(limit: RateRule, subjects: Subjects, scope = limit.name, now = Date.now()): Promise<RateResult> {
+  const { parts, hits, retryAfterSec } = rateParts(limit, subjects, scope, now);
+  if (!parts.length) return { ok: true, retryAfterSec: 0 };
+  let counts: number[];
+  try {
+    counts = await store.peek(hits, now);
+  } catch {
+    logEvent("error", "rate-limit", "shared store unavailable; reading this instance", { rule: limit.name });
+    counts = await fallback.peek(hits, now);
+  }
+  // Also check this instance's fallback, so failures counted during an outage still lock.
+  const local = await fallback.peek(hits, now);
+  if (parts.every((p, i) => Math.max(counts[i], local[i]) < p.max)) return { ok: true, retryAfterSec: 0 };
+  return { ok: false, retryAfterSec };
 }
 
 export function tooManyRequests(retryAfterSec: number): HttpError {

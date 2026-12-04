@@ -265,12 +265,16 @@ export const ADMIN_AUDIT_ACTIONS = [
   "view_candidate",
   "export_candidate",
   "delete_candidate_data",
+  "admin_login",
+  "admin_login_failed",
+  "admin_sign_out",
 ] as const;
 export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[number];
 
 /**
  * Who did what, and when, in the admin dashboard. `target` is an interview id, a user id (whole-candidate
- * export and delete) or "candidates" (the CSV export).
+ * export and delete), "candidates" (the CSV export) or, for the admin password sign-in and sign-out
+ * (actor "admin-password"), a keyed hash of the caller's IP address ("ip:<hash>"). Never a password.
  * No candidate personal data is stored here, so a deleted candidate leaves no email behind.
  */
 export const adminAudit = pgTable(

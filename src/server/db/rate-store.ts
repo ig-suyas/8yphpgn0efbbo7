@@ -1,5 +1,5 @@
 // Postgres counters for the rate limits (migration 0004). Server-side only.
-import { lt, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import type { RateHit, RateStore } from "@/server/rate-limit";
 import { getDb, type Db } from "./client";
 import { rateLimits } from "./schema";
@@ -23,6 +23,18 @@ export class DrizzleRateStore implements RateStore {
     await this.maybePrune(now);
     const byKey = new Map(rows.map((r) => [r.key, r.count]));
     return hits.map((h) => byKey.get(h.key) ?? 1);
+  }
+
+  /** Current counts, without counting (0 when a key has no row in its window). */
+  async peek(hits: readonly RateHit[], now: number): Promise<number[]> {
+    if (!hits.length) return [];
+    const windowStart = new Date(hits[0].windowStart);
+    const rows = await this.db()
+      .select({ key: rateLimits.key, count: rateLimits.count })
+      .from(rateLimits)
+      .where(and(inArray(rateLimits.key, hits.map((h) => h.key)), eq(rateLimits.windowStart, windowStart), gt(rateLimits.expiresAt, new Date(now))));
+    const byKey = new Map(rows.map((r) => [r.key, r.count]));
+    return hits.map((h) => byKey.get(h.key) ?? 0);
   }
 
   /** Delete counters whose window has ended. */
