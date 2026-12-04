@@ -1,0 +1,12 @@
+# What `vercel deploy` must never upload: secrets, private notes and local output.
+.env*
+.claude
+.qa
+.cache
+.vercel
+.next
+node_modules
+tsconfig.tsbuildinfo
+DEPLOY.md
+HANDOFF.md
+HUMAN_INTERVIEWER_SPEC.md

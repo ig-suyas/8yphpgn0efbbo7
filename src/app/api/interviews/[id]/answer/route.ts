@@ -6,6 +6,9 @@ import { candidateAnswerRoute, parseInterviewId } from "@/server/interview/route
 import { submitAnswer } from "@/server/interview/service";
 import { LIMITS } from "@/server/rate-limit";
 
+// Model calls, their retries and the scoring in after() share this limit (300 s: the Vercel Hobby maximum).
+export const maxDuration = 300;
+
 export async function POST(req: Request, ctx: RouteContext<"/api/interviews/[id]/answer">) {
   return candidateAnswerRoute(req, "interviews.answer", LIMITS.answer, async (deps, user, onSentence) => {
     const id = parseInterviewId((await ctx.params).id);

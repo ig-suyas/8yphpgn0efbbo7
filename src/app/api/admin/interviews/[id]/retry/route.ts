@@ -6,6 +6,9 @@ import { retryScoring } from "@/server/admin/service";
 import { readJson } from "@/server/http";
 import { flushUsage } from "@/server/usage";
 
+// Model calls, their retries and the scoring in after() share this limit (300 s: the Vercel Hobby maximum).
+export const maxDuration = 300;
+
 /** Manual scoring retry for a question that is pending_retry or failed. */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   return adminRoute(req, "admin_retry", ADMIN_LIMITS.write, async (admin) => {

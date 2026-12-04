@@ -45,7 +45,7 @@ npm run dev
 | `LLM_TIMEOUT_MS`, `LLM_MAX_RETRIES` | Optional: model call timeout (25000 ms) and retries (2) |
 | `STT_BASE_URL`, `STT_API_KEY` | Optional: speech-to-text from another provider than the models |
 | `DAILY_TOKEN_BUDGET`, `DAILY_LLM_CALL_BUDGET`, `DAILY_STT_CALL_BUDGET` | Daily usage guard per UTC day (250000 / 2000 / 2000; 0 turns one off) |
-| `AUTH_URL`, `AUTH_TRUST_HOST` | Production outside Vercel only; blank means unset |
+| `AUTH_URL`, `AUTH_TRUST_HOST` | `AUTH_URL`: the public URL of a deployed app. `AUTH_TRUST_HOST`: only on hosts other than Vercel. Blank means unset |
 | `ACCESS_CODE` | Not read |
 | `NEXT_PUBLIC_INTERVIEWER_AVATAR` | `on` shows the 3D interviewer avatar in the interview room; `off` or unset keeps the orb (the default). Read at build time. |
 

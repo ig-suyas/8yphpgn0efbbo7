@@ -7,6 +7,9 @@ import { LIMITS, clientIp, enforceRateLimit } from "@/server/rate-limit";
 import { audioMode, readAudioForm, submitAudioAnswer } from "@/server/voice/answer-audio";
 import { getStt } from "@/server/voice/stt-env";
 
+// Model calls, their retries and the scoring in after() share this limit (300 s: the Vercel Hobby maximum).
+export const maxDuration = 300;
+
 export async function POST(req: Request, ctx: RouteContext<"/api/interviews/[id]/answer-audio">) {
   // Every request (chunks included) counts against the per-request limit before any work; whole
   // answers (single or final) also count against the stricter answer limit.
