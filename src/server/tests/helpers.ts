@@ -1,18 +1,19 @@
 // Test helpers for the interview flow: a fake LLM that routes by prompt type, and a service harness.
 // Fake data only.
-import type { ChatRequest, ChatResponse, LlmClient } from "@/ai-screening";
+import type { ChatRequest, ChatResponse, LlmClient, StreamChunk, Usage } from "@/ai-screening";
 import { MemoryInterviewRepo } from "@/server/interview/memory-repo";
 import { startInterview, submitAnswer, type ServiceDeps } from "@/server/interview/service";
 import type { CandidateTurn } from "@/server/interview/public";
 import { genQuestion } from "@/ai-screening/tests/fixtures";
 
-export type CallKind = "probe" | "interviewer" | "scorer" | "resume" | "profile" | "plan" | "memory";
-export const CALL_KINDS: CallKind[] = ["probe", "interviewer", "scorer", "resume", "profile", "plan", "memory"];
+export type CallKind = "brain" | "probe" | "interviewer" | "scorer" | "resume" | "profile" | "plan" | "memory";
+export const CALL_KINDS: CallKind[] = ["brain", "probe", "interviewer", "scorer", "resume", "profile", "plan", "memory"];
 type Reply = string | Error | ((req: ChatRequest) => string);
 
 export function callKind(req: ChatRequest): CallKind {
   const system = req.messages[0]?.content ?? "";
   // Specific prompts first: several hidden prompts share the "Your output is private" wording.
+  if (system.includes("You are the interviewer in a spoken screening interview")) return "brain";
   if (system.includes("write a short private profile")) return "profile";
   if (system.includes("You write tailored questions")) return "plan";
   if (system.includes("short private memory note")) return "memory";
@@ -47,7 +48,20 @@ export const PROFILE_REPLY = {
 /** Valid planQuestions output with `n` tailored questions. */
 export const planReply = (n = 4) => JSON.stringify({ questions: Array.from({ length: n }, (_, i) => genQuestion(i + 1)) });
 
+/** A brain reply (JSON in the brain's key order). Defaults: a partial answer, move on, no bridge. */
+export function brainReply(o: { decision?: string; say?: string; quality?: string; reason?: string; understood?: boolean; signals?: Record<string, unknown> } = {}): string {
+  return JSON.stringify({
+    understood: o.understood ?? true,
+    answer_quality: o.quality ?? "partial",
+    signals: { nervous: false, claim: null, hostile: false, distress: false, injection: false, sensitive: false, ...o.signals },
+    decision: o.decision ?? "move_on",
+    reason: o.reason ?? "Covered enough to move on.",
+    say: o.say ?? "",
+  });
+}
+
 const DEFAULTS: Record<CallKind, Reply> = {
+  brain: brainReply(),
   probe: JSON.stringify({ intent: "answer", complete: true, missing: null, angle: null }),
   interviewer: JSON.stringify({ action: "follow_up", message: "How would you handle that case?" }),
   scorer: validScorerReply,
@@ -71,15 +85,31 @@ export class FakeLlm implements LlmClient {
     return this.calls.filter((c) => c.kind === kind).length;
   }
 
-  async chat(req: ChatRequest): Promise<ChatResponse> {
+  /** Stream replies in small chunks (exercises the incremental reader). Off -> brain uses chat + JSON mode. */
+  streaming = true;
+
+  private take(req: ChatRequest): string {
     const kind = callKind(req);
     this.calls.push({ kind, req: structuredClone({ ...req, signal: undefined }) });
     const next = this.queues[kind].shift() ?? DEFAULTS[kind];
     if (next instanceof Error) throw next;
-    const text = typeof next === "function" ? next(req) : next;
-    return { text, usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 } };
+    return typeof next === "function" ? next(req) : next;
   }
+
+  async chat(req: ChatRequest): Promise<ChatResponse> {
+    return { text: this.take(req), usage: USAGE };
+  }
+
+  stream?: (req: ChatRequest) => AsyncGenerator<StreamChunk, Usage, void> = (req) => {
+    const text = this.take(req);
+    return (async function* () {
+      for (let i = 0; i < text.length; i += 7) yield { text: text.slice(i, i + 7) };
+      return USAGE;
+    })();
+  };
 }
+
+const USAGE: Usage = { promptTokens: 10, completionTokens: 5, totalTokens: 15 };
 
 export const USER_A = "00000000-0000-4000-8000-00000000000a";
 export const USER_B = "00000000-0000-4000-8000-00000000000b";

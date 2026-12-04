@@ -60,6 +60,74 @@ export async function apiForm<T>(path: string, form: FormData): Promise<ApiResul
   return toResult<T>(res);
 }
 
+const NDJSON = "application/x-ndjson";
+
+/** A streamed reply: `spoke` is true once any sentence arrived (then the request must not be retried blindly). */
+export type StreamResult<T> = ApiResult<T> & { spoke: boolean };
+
+/**
+ * POST and read a streamed interviewer reply (NDJSON: "say" per sentence, then "turn" or "error").
+ * A plain JSON response (no sentences) is handled like apiForm/api.
+ */
+export async function apiStream<T>(
+  path: string,
+  body: FormData | { json: unknown },
+  onSay: (text: string, slow: boolean) => void,
+): Promise<StreamResult<T>> {
+  let res: Response;
+  try {
+    const isForm = body instanceof FormData;
+    res = await fetch(path, {
+      method: "POST",
+      headers: isForm ? { Accept: NDJSON } : { Accept: NDJSON, "Content-Type": "application/json" },
+      body: isForm ? body : JSON.stringify(body.json),
+      cache: "no-store",
+    });
+  } catch {
+    return { ok: false, spoke: false, problem: { status: 0, code: "network", title: "We couldn't reach the server." } };
+  }
+  if (!(res.headers.get("content-type") ?? "").includes(NDJSON) || !res.body) return { ...(await toResult<T>(res)), spoke: false };
+
+  let spoke = false;
+  const cut = (): StreamResult<T> => ({ ok: false, spoke, problem: { status: 0, code: "network", title: "We couldn't reach the server." } });
+  const handle = (line: string): StreamResult<T> | null => {
+    let ev: { type?: string; text?: unknown; slow?: unknown; turn?: unknown; problem?: Problem };
+    try {
+      ev = JSON.parse(line);
+    } catch {
+      return null;
+    }
+    if (ev.type === "say" && typeof ev.text === "string") {
+      spoke = true;
+      onSay(ev.text, ev.slow === true);
+      return null;
+    }
+    if (ev.type === "turn" && ev.turn) return { ok: true, spoke, data: ev.turn as T };
+    if (ev.type === "error" && ev.problem) return { ok: false, spoke, problem: ev.problem };
+    return null;
+  };
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (value) buf += dec.decode(value, { stream: true });
+      let nl: number;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        const r = line ? handle(line) : null;
+        if (r) return r;
+      }
+      if (done) break;
+    }
+  } catch {
+    return cut();
+  }
+  return (buf.trim() && handle(buf.trim())) || cut();
+}
+
 async function toResult<T>(res: Response): Promise<ApiResult<T>> {
   const body = await res.json().catch(() => null);
   if (res.ok) return { ok: true, data: body as T };

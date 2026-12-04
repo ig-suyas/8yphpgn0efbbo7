@@ -10,6 +10,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   real,
   text,
   timestamp,
@@ -19,11 +20,12 @@ import {
 } from "drizzle-orm/pg-core";
 import type { CandidateProfile, Question } from "@/ai-screening";
 import type { IntegritySignal, RawSignals } from "@/lib/integrity";
+import type { BrainState, TurnMeta } from "@/server/interview/brain-state";
 
 const tz = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 
 export const INTERVIEW_STATUSES = ["in_progress", "completed", "abandoned"] as const;
-export const INTERVIEW_STAGES = ["intro", "core"] as const;
+export const INTERVIEW_STAGES = ["intro", "core", "closing"] as const;
 export const TURN_ROLES = ["interviewer", "candidate"] as const;
 export const TURN_KINDS = ["main", "followup", "clarification", "reask"] as const;
 export const REPORT_STATUSES = ["ok", "pending_retry", "failed"] as const;
@@ -87,7 +89,7 @@ export const interviews = pgTable(
     trackId: text("track_id").notNull(),
     level: text("level", { enum: LEVELS }).notNull(),
     status: text("status", { enum: INTERVIEW_STATUSES }).notNull().default("in_progress"),
-    /** intro (not scored) until the profile and core questions are planned, then core. */
+    /** intro (not scored) until the profile and core questions are planned, then core, then closing (candidate questions, not scored). */
     stage: text("stage", { enum: INTERVIEW_STAGES }).notNull().default("intro"),
     /** Core question ids in asking order (bank ids and gen-<interviewId>-<n>). Empty during the intro. */
     questionIds: jsonb("question_ids").$type<string[]>().notNull(),
@@ -100,6 +102,8 @@ export const interviews = pgTable(
     generatedQuestions: jsonb("generated_questions").$type<Question[]>(),
     /** questionId -> 1 to 2 line hidden memory note written after the question finished. */
     memoryNotes: jsonb("memory_notes").$type<Record<string, string>>().notNull().default({}),
+    /** Phase 8b: the conversation brain's running state (difficulty, comfort, strikes, notes). Admin-only. */
+    brainState: jsonb("brain_state").$type<BrainState>(),
     startedAt: tz("started_at").notNull().defaultNow(),
     finishedAt: tz("finished_at"),
     lastActivityAt: tz("last_activity_at").notNull().defaultNow(),
@@ -149,6 +153,8 @@ export const turns = pgTable(
     signals: jsonb("signals").$type<RawSignals>(),
     /** Admin-only, advisory: derived integrity signals. Separate from score flags; never read by scoring. */
     integrity: jsonb("integrity").$type<IntegritySignal[]>(),
+    /** Phase 8b, admin-only, interviewer turns: why this was asked (decision, reason) and latency timings. */
+    meta: jsonb("meta").$type<TurnMeta>(),
     createdAt: tz("created_at").notNull().defaultNow(),
   },
   (t) => [
@@ -163,6 +169,32 @@ export const turns = pgTable(
       sql`${t.idempotencyKey} is null or (${t.role} = 'candidate' and char_length(${t.idempotencyKey}) between 8 and 100)`,
     ),
     check("turns_signals_candidate_only", sql`(${t.signals} is null and ${t.integrity} is null) or ${t.role} = 'candidate'`),
+    check("turns_meta_interviewer_only", sql`${t.meta} is null or ${t.role} = 'interviewer'`),
+  ],
+).enableRLS();
+
+/**
+ * Phase 8b: speech-to-text of a spoken answer, one row per chunk cut at a natural pause, until the
+ * answer is finished (then the chunks are joined into the answer turn and these rows are deleted).
+ * Server-side only; the text never goes back to the browser.
+ */
+export const answerParts = pgTable(
+  "answer_parts",
+  {
+    interviewId: uuid("interview_id")
+      .notNull()
+      .references(() => interviews.id, { onDelete: "cascade" }),
+    answerKey: text("answer_key").notNull(),
+    part: integer("part").notNull(),
+    text: text("text").notNull(),
+    createdAt: tz("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.interviewId, t.answerKey, t.part] }),
+    index("answer_parts_created_at_idx").on(t.createdAt),
+    check("answer_parts_part_check", sql`${t.part} between 0 and 199`),
+    check("answer_parts_text_length", sql`char_length(${t.text}) <= 6000`),
+    check("answer_parts_key_length", sql`char_length(${t.answerKey}) between 8 and 100`),
   ],
 ).enableRLS();
 

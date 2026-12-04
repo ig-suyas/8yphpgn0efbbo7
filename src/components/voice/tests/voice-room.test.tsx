@@ -71,14 +71,16 @@ describe("voice states (dev preview fixtures)", () => {
     });
   }
 
-  it("listening shows only 'Listening' and a level indicator; I'm done is enabled", async () => {
+  it("listening shows only 'Listening' and a level indicator; there is no I'm done", async () => {
     render(<VoicePreview state="voice-listening" />);
     await flush();
     const dock = host.querySelector("[data-voice-dock]")!;
     expect(dock.getAttribute("data-turn")).toBe("listening");
     expect(dock.textContent).toContain("Listening");
     expect(dock.querySelector('[role="img"][aria-label="Microphone level"]')).not.toBeNull();
-    expect(byText("I'm done")!.disabled).toBe(false);
+    // The interviewer notices the end of the answer; there is nothing to press.
+    expect(byText("I'm done")).toBeUndefined();
+    expect(byText("Start answering")).toBeUndefined();
     // The interviewer's current message stays on screen as text.
     expect(host.textContent).toContain(FIXTURE_QUESTION.message);
   });
@@ -97,9 +99,9 @@ describe("voice states (dev preview fixtures)", () => {
     expect(text).toContain("Check your sound");
     expect(text).toMatch(/audio itself is not saved/);
     expect(text).toContain("Allow microphone");
-    // While the voice prepares: start with the basic voice now, or wait for the full one.
-    expect(byText("Continue with basic voice")).toBeDefined();
-    expect(byText("Start the interview")!.disabled).toBe(true);
+    // One voice only: no "basic voice" choice, and Start never waits for the model download.
+    expect(byText("Continue with basic voice")).toBeUndefined();
+    expect(byText("Start the interview")!.disabled).toBe(false);
     render(<VoicePreview state="soundcheck-ready" />);
   });
 

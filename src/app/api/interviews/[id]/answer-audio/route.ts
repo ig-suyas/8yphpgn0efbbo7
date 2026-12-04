@@ -1,16 +1,19 @@
 // POST /api/interviews/:id/answer-audio: a spoken answer (multipart: audio, idempotencyKey, signals,
-// inputMode "voice"). It is transcribed on the server and handled exactly like a typed answer; the
-// response is the same as POST .../answer (only the interviewer's message and progress). The transcript
-// is never returned and the audio is never stored.
-import { candidateRoute, parseInterviewId } from "@/server/interview/routes";
-import { LIMITERS } from "@/server/rate-limit";
-import { readAudioForm, submitAudioAnswer } from "@/server/voice/answer-audio";
+// inputMode "voice"; for long answers also part / final / parts). Each piece is transcribed on the
+// server; the finished answer is handled exactly like a typed answer, and the reply streams when the
+// client asks for NDJSON. The transcript is never returned and the audio is never stored.
+import { candidateAnswerRoute, parseInterviewId } from "@/server/interview/routes";
+import { LIMITERS, enforceRateLimit } from "@/server/rate-limit";
+import { audioMode, readAudioForm, submitAudioAnswer } from "@/server/voice/answer-audio";
 import { getStt } from "@/server/voice/stt-env";
 
 export async function POST(req: Request, ctx: RouteContext<"/api/interviews/[id]/answer-audio">) {
-  return candidateRoute("interviews.answer_audio", LIMITERS.answerAudio, async (deps, user) => {
+  // Every request (chunks included) counts against the per-request limit before any work; whole
+  // answers (single or final) also count against the stricter answer limit.
+  return candidateAnswerRoute(req, "interviews.answer_audio", LIMITERS.answerChunk, async (deps, user, onSentence) => {
     const id = parseInterviewId((await ctx.params).id);
     const input = await readAudioForm(req);
-    return submitAudioAnswer({ ...deps, stt: getStt }, user.id, id, input);
+    if (audioMode(input) !== "chunk") enforceRateLimit(LIMITERS.answerAudio, `interviews.answer_audio.answer:${user.id}`);
+    return submitAudioAnswer({ ...deps, stt: getStt }, user.id, id, input, onSentence);
   });
 }

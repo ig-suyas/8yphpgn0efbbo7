@@ -1,68 +1,126 @@
-// Fixed interviewer messages (no LLM). Neutral, no judgment, no quoting back, never any mention of
-// time limits. NO IMPORTS on purpose: `npm run voice:build` (scripts/voice-build.mjs) imports this
-// file directly with Node's type stripping to pre-generate the interviewer's audio for every fixed
-// sentence. After editing any text here, run `npm run voice:build` so the clips stay in sync.
+// Fixed interviewer messages (no LLM). Neutral, no judgment, no quoting back. Each message is ONE
+// utterance: a repair or re-ask replaces the previous message, it never stacks on top of it.
+// NO IMPORTS on purpose: `npm run voice:build` (scripts/voice-build.mjs) imports this file directly
+// with Node's type stripping to pre-generate the interviewer's audio for every fixed sentence. After
+// editing any text here, run `npm run voice:build` so the clips stay in sync.
 
-export const ACKS = [
-  "Thank you.",
-  "Got it, thanks.",
-  "Thanks for walking me through that.",
-  "Understood, thank you.",
-  "Okay, that helps.",
-  "Thanks, that's useful.",
-  "Alright, thank you.",
-  "I appreciate the detail.",
+/** Short bridges used when the interviewer moves to the next question without a model-written one. */
+export const BRIDGES = [
+  "Okay, let's move on.",
+  "Let's switch gears.",
+  "Alright, on to something different.",
+  "Let's look at another area.",
+  "Here's the next one.",
+  "Let's change topics.",
+  "Right, let's try a different area.",
+  "Let's keep going.",
 ];
 
-/** Neutral acknowledgement, varied by question index. */
-export function acknowledgement(index: number): string {
-  return ACKS[Math.abs(index) % ACKS.length];
+/** A bridge, varied by question index. */
+export function bridge(index: number): string {
+  return BRIDGES[Math.abs(index) % BRIDGES.length];
 }
 
+/** Kept for older callers and the clip build: the same neutral lines. */
+export const ACKS = BRIDGES;
+export const acknowledgement = bridge;
+
+/**
+ * The opening: a warm hello, honest that it is an AI, one line on how the session works, then an
+ * easy first question about their background and stack.
+ */
 export const INTRO_TEXT =
-  "Hi, I'm an AI interviewer, and I'll be running this conversation. To start, which tech stack do you mainly work with, and what have you built recently?";
+  "Hi, I'm an AI interviewer, and this is a relaxed conversation about how you work, with no trick questions. It takes about thirty to forty-five minutes, and you can ask me to repeat anything. To start, what do you mainly work with these days, and what have you built recently?";
 
-export const INTRO_FOLLOWUP_TEXT =
-  "Thanks. Could you tell me a little more about something you built recently: what it does, and which part of it was yours?";
+/** Used only when the model is unavailable during the intro. */
+export const INTRO_FOLLOWUP_TEXT = "Tell me a little more about something you built recently. Which part of it was yours?";
 
-export function coreStartMessage(firstQuestion: string): string {
-  return `Thanks, that's helpful context. Let's get into the questions.\n\nFirst question: ${firstQuestion}`;
+/** The bridge into the first scored question when the model did not write one. */
+export const CORE_START_BRIDGE = "Let's get into some specifics.";
+
+export function coreStartMessage(firstQuestion: string, lead: string = CORE_START_BRIDGE): string {
+  return `${lead} ${firstQuestion}`.trim();
 }
 
-export function nextQuestionMessage(index: number, question: string): string {
-  return `${acknowledgement(index)}\n\nNext question: ${question}`;
+export function nextQuestionMessage(index: number, question: string, lead?: string): string {
+  return `${lead ?? bridge(index)} ${question}`.trim();
 }
 
 /** Used when a question ran past its soft cap. Says nothing about time. */
+export const WRAP_UP_BRIDGE = "Let's leave that one there.";
+
 export function wrapUpMessage(question: string): string {
-  return `Thanks, let's leave that one there and move on.\n\nNext question: ${question}`;
+  return `${WRAP_UP_BRIDGE} ${question}`.trim();
 }
 
-export const CLOSING_TEXT = "That's the end of the interview. Thank you, the team will be in touch.";
+/** After the last scored question: the candidate's turn to ask. */
+export const CANDIDATE_QUESTIONS_TEXT = "That's all my questions. Before we wrap up, is there anything you'd like to ask me?";
 
-export function closingMessage(index: number): string {
-  return `${acknowledgement(index)} ${CLOSING_TEXT}`;
+export const CLOSING_TEXT = "Thanks for taking the time today. A person on the team will review this conversation and be in touch about next steps.";
+
+export function closingMessage(lead?: string): string {
+  return lead ? `${lead} ${CLOSING_TEXT}` : CLOSING_TEXT;
 }
 
 /** Shown when an idle interview was abandoned. Calm, no blame. */
 export const ENDED_TEXT = "This session has ended. Thank you.";
 
-export function repeatMessage(prompt: string): string {
-  return `Of course. ${prompt}`;
+/** "Give me a moment": then the interviewer waits quietly. */
+export const MOMENT_TEXT = "Sure, take your time.";
+
+/** Typing mode keeps the prompt on screen, so the moment line carries it in the same single message. */
+export function momentMessage(prompt: string, voice = true): string {
+  return voice ? MOMENT_TEXT : `${MOMENT_TEXT} ${prompt}`;
 }
 
-export function momentMessage(prompt: string): string {
-  return `Of course, take your time. Whenever you're ready:\n\n${prompt}`;
+/** Spoken answer that came through empty or garbled. Never mentions transcription. */
+export const DIDNT_CATCH = ["Sorry, I didn't catch that. Could you say it once more?", "Sorry, I missed that. Could you say it again?"];
+
+export function didntCatchMessage(n: number): string {
+  return DIDNT_CATCH[Math.abs(n) % DIDNT_CATCH.length];
 }
 
-export function reaskMessage(prompt: string): string {
-  return `Take your time. Could you share a little more detail, in your own words?\n\n${prompt}`;
+/** An empty typed answer: one gentle line with the prompt (typing mode shows a single message). */
+export function typedEmptyMessage(prompt: string): string {
+  return `No rush. ${prompt}`;
 }
 
+/** Spoken before a rephrased question ("can you repeat that?"), varied so it never repeats twice in a row. */
+export const REPHRASE_OPENERS = ["Sure, let me put it another way.", "Of course. Let me say it differently.", "Sure. Here it is a bit more simply.", "No problem, I'll rephrase."];
+
+export function rephraseOpener(n: number): string {
+  return REPHRASE_OPENERS[Math.abs(n) % REPHRASE_OPENERS.length];
+}
+
+/** The rephrase when the model is unavailable: the opener, then the prompt itself. */
+export function repeatMessage(prompt: string, n = 0): string {
+  return `${rephraseOpener(n)} ${prompt}`;
+}
+
+/** Fallback follow-up from the bank (spoken as it is). */
 export function followUpFallbackMessage(followUp: string): string {
-  return `Thanks. ${followUp}`;
+  return followUp;
 }
 
-export function clarifyFallbackMessage(prompt: string): string {
-  return `Good question. Any reasonable assumption is fine, as long as you say it out loud.\n\n${prompt}`;
+export const CLARIFY_FALLBACK_TEXT = "Any reasonable assumption is fine, as long as you say it out loud. Go ahead whenever you're ready.";
+
+export function clarifyFallbackMessage(): string {
+  return CLARIFY_FALLBACK_TEXT;
 }
+
+/** Older name, kept for callers: a re-ask is now a single gentle line plus the prompt. */
+export function reaskMessage(prompt: string): string {
+  return typedEmptyMessage(prompt);
+}
+
+/** The calm boundary after a hostile message (the model may word it; this is the fixed version). */
+export const BOUNDARY_TEXT = "Let's keep this respectful.";
+
+/** After answering one of the candidate's questions in the closing. */
+export const ANYTHING_ELSE_TEXT = "Is there anything else you'd like to ask?";
+
+/** A second hostile turn ends the session calmly. */
+export const BOUNDARY_END_TEXT = "Let's end the conversation here. Thank you for your time.";
+
+/** Signs of real distress: stop kindly. */
+export const PAUSE_END_TEXT = "Let's stop here for today. You're welcome to come back to this later, whenever you're ready.";

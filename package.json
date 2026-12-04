@@ -9,6 +9,8 @@
     "lint": "eslint",
     "test": "vitest run",
     "test:live": "vitest run --config vitest.live.config.mts",
+    "bench:brain": "vitest run --config vitest.bench.config.mts brain.bench",
+    "bench:latency": "vitest run --config vitest.bench.config.mts latency.bench",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node scripts/db-migrate.mjs",
     "db:check": "node scripts/check-db.mjs",

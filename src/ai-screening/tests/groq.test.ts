@@ -84,6 +84,15 @@ describe("groq client", () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
+  it("a request can override the retry count (0 = fail fast, no backoff wait)", async () => {
+    const { c, fetchMock, sleeps } = client([json(429, {}, { "retry-after": "20" })]);
+    const err = (await c.chat({ ...req, maxRetries: 0 }).catch((e: unknown) => e)) as LlmError;
+    expect(err).toBeInstanceOf(LlmError);
+    expect(err.status).toBe(429);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sleeps).toEqual([]);
+  });
+
   it("does not retry 4xx (other than 408/429) and never leaks the key", async () => {
     const { c, fetchMock } = client([json(401, { error: { message: `bad key ${FAKE_KEY}` } })]);
     const err = (await c.chat(req).catch((e: unknown) => e)) as LlmError;

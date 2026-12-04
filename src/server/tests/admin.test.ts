@@ -61,6 +61,7 @@ function addInterview(admin: MemoryAdminRepo, over: Partial<InterviewRecord> & {
     candidateProfile: null,
     generatedQuestions: null,
     memoryNotes: {},
+    brainState: null,
     startedAt: at(2 * H),
     finishedAt: at(H),
     lastActivityAt: at(H),

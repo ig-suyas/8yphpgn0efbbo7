@@ -2,7 +2,7 @@
 // "Check your sound": the step before the first question in voice mode (and after a reload, since a
 // click is needed to turn sound back on). Explains why the mic is needed, asks for it, shows a live
 // level, plays a test line (that click unlocks audio, also on iOS), and shows the voice model loading
-// calmly. "Continue with basic voice" and "Type instead" are offered throughout. Presentational: the
+// calmly (Start never waits for it: prepared lines play at once). "Type instead" is offered throughout. Presentational: the
 // live room and the dev preview both feed it.
 import { Check, Keyboard, Mic, Volume2 } from "lucide-react";
 import { Arrow, focusRing, primaryCta, secondaryCta } from "@/components/candidate/chrome";
@@ -19,13 +19,11 @@ export interface SoundCheckViewProps {
   micLevelValue?: number;
   soundTest: SoundTest;
   model: ModelStatus;
-  basic?: boolean;
   /** A reload mid-interview: "Continue" instead of "Start". */
   resuming?: boolean;
   onAllowMic: () => void;
   onPlayTest: () => void;
   onStart: () => void;
-  onBasic: () => void;
   onType: () => void;
 }
 
@@ -88,7 +86,6 @@ function SoundStep({ p }: { p: SoundCheckViewProps }) {
 }
 
 function ModelStep({ p }: { p: SoundCheckViewProps }) {
-  if (p.basic) return <p className="text-sm text-ink-soft">Basic voice</p>;
   if (p.model.state === "ready") {
     return (
       <p className="flex items-center gap-2 text-sm text-ink">
@@ -97,7 +94,7 @@ function ModelStep({ p }: { p: SoundCheckViewProps }) {
       </p>
     );
   }
-  if (p.model.state === "failed") return <p className="text-sm text-ink-soft">Basic voice instead</p>;
+  if (p.model.state === "failed") return <p className="text-sm text-ink-soft">Built-in voice</p>;
   const pct = Math.round(p.model.progress * 100);
   return (
     <div className="w-full sm:w-40">
@@ -117,25 +114,23 @@ function ModelStep({ p }: { p: SoundCheckViewProps }) {
 }
 
 function modelBody(p: SoundCheckViewProps): string {
-  if (p.basic) return "Lines that aren't prepared in advance use your browser's built-in voice.";
-  if (p.model.state === "failed") return "The full voice couldn't load on this device, so your browser's built-in voice fills in.";
+  if (p.model.state === "failed") return "The full voice couldn't load on this device, so a built-in voice is used for the whole interview.";
   if (p.model.state === "ready") return "Saved in your browser, so it loads instantly next time.";
-  return "A one-time download, saved in your browser. You can start with a basic voice instead.";
+  return "A one-time download, saved in your browser. You can start now; it finishes in the background.";
 }
 
 export function SoundCheckView(p: SoundCheckViewProps) {
   const micOk = micUsable(p.mic);
   const trouble = p.mic === "denied" || p.mic === "no_device" || p.mic === "lost" ? MIC_COPY[p.mic] : null;
-  const modelSettled = p.basic || p.model.state === "ready" || p.model.state === "failed";
   // "Start" may ask for the mic itself (the browser prompt appears on that click), so it is not
   // disabled just because the mic row was skipped. Only a blocked mic makes typing the main path.
   const micReady = micOk || p.mic === "idle";
-  const canStart = micReady && modelSettled;
+  const canStart = micReady;
   const startLabel = p.resuming ? "Continue the interview" : "Start the interview";
 
   return (
     <>
-      <div data-sound-check data-mic={p.mic} data-model={p.basic ? "basic" : p.model.state} className="min-h-0 flex-1 overflow-y-auto px-6 py-8 lg:flex-none lg:overflow-visible lg:p-0">
+      <div data-sound-check data-mic={p.mic} data-model={p.model.state} className="min-h-0 flex-1 overflow-y-auto px-6 py-8 lg:flex-none lg:overflow-visible lg:p-0">
         <div className="lg:max-w-[40rem]">
           <p className="text-xs font-medium uppercase tracking-[0.16em] text-ink-soft">{p.resuming ? "Welcome back" : "Before we begin"}</p>
           <h1 className="mt-4 font-display text-[1.75rem] leading-tight tracking-[-0.01em] text-ink sm:text-[2rem]">Check your sound</h1>
@@ -181,11 +176,6 @@ export function SoundCheckView(p: SoundCheckViewProps) {
                 Type instead
               </button>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                {micReady && !modelSettled ? (
-                  <button type="button" onClick={p.onBasic} className={secondaryCta}>
-                    Continue with basic voice
-                  </button>
-                ) : null}
                 <button type="button" onClick={p.onStart} disabled={!canStart || p.mic === "requesting"} className={primaryCta}>
                   {startLabel}
                   <Arrow />

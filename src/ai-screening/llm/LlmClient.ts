@@ -13,6 +13,8 @@ export interface ChatRequest {
   temperature?: number;
   maxTokens?: number;
   signal?: AbortSignal;
+  /** Override the client's retry count for this request (0 = fail fast, e.g. to fail over to another model). */
+  maxRetries?: number;
 }
 
 export interface ChatResponse {
@@ -21,9 +23,19 @@ export interface ChatResponse {
   usage: Usage;
 }
 
+/** One streamed piece of the final answer text (provider reasoning is never included). */
+export interface StreamChunk {
+  text: string;
+}
+
 /** Provider-agnostic chat client. Implement this to swap the LLM provider. */
 export interface LlmClient {
   chat(request: ChatRequest): Promise<ChatResponse>;
+  /**
+   * Optional streaming variant (no JSON mode: the caller parses). Yields answer text as it arrives and
+   * returns the usage at the end. Clients without it are used through `chat`.
+   */
+  stream?(request: ChatRequest): AsyncGenerator<StreamChunk, Usage, void>;
 }
 
 export type LlmErrorKind = "http" | "timeout" | "network" | "aborted" | "bad_response" | "rate_limited";

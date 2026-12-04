@@ -101,13 +101,36 @@ export class MicInput {
     } catch {
       return false;
     }
-    this.chunks = [];
+    const chunks: Blob[] = [];
+    this.chunks = chunks;
     this.recorder.ondataavailable = (e) => {
-      if (e.data.size) this.chunks.push(e.data);
+      if (e.data.size) chunks.push(e.data);
     };
     this.recorder.start(1000);
     this.recStart = performance.now();
     return true;
+  }
+
+  /**
+   * Cut the recording at a pause: stop this recorder (its audio is returned as one complete file) and
+   * start a fresh one at once, so the rest of the answer keeps recording. The few milliseconds between
+   * the two fall inside the pause.
+   */
+  async cut(): Promise<Recording | null> {
+    const rec = this.stopRecording();
+    this.startRecording();
+    return rec;
+  }
+
+  /** Re-attach the level analyser to a new AudioContext (after the output device changed). */
+  reattach(ctx: AudioContext): void {
+    if (!this.stream) return;
+    this.source?.disconnect();
+    this.source = ctx.createMediaStreamSource(this.stream);
+    this.analyser = ctx.createAnalyser();
+    this.analyser.fftSize = 1024;
+    this.source.connect(this.analyser);
+    this.buf = new Float32Array(this.analyser.fftSize);
   }
 
   get recording(): boolean {
@@ -119,12 +142,13 @@ export class MicInput {
     const rec = this.recorder;
     if (!rec || rec.state === "inactive") return Promise.resolve(null);
     const durationMs = Math.round(performance.now() - this.recStart);
+    // This recorder's chunks: a recorder started right after (cut) collects into a new array.
+    const chunks = this.chunks;
+    this.recorder = null;
     return new Promise((resolve) => {
       rec.onstop = () => {
-        const type = rec.mimeType || this.chunks[0]?.type || "audio/webm";
-        const blob = new Blob(this.chunks, { type });
-        this.chunks = [];
-        this.recorder = null;
+        const type = rec.mimeType || chunks[0]?.type || "audio/webm";
+        const blob = new Blob(chunks, { type });
         resolve(blob.size ? { blob, durationMs } : null);
       };
       try {

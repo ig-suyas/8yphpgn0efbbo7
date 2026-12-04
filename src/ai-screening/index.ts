@@ -3,7 +3,7 @@
 
 export * from "./types";
 
-export type { ChatMessage, ChatRequest, ChatResponse, LlmClient, LlmErrorKind } from "./llm/LlmClient";
+export type { ChatMessage, ChatRequest, ChatResponse, LlmClient, LlmErrorKind, StreamChunk } from "./llm/LlmClient";
 export { LlmError } from "./llm/LlmClient";
 export { createGroqClient, parseRetryAfter, type GroqClient, type GroqConfig } from "./llm/groq";
 export { MockLlmClient } from "./llm/mock";
@@ -95,3 +95,41 @@ export {
   type QuestionScore,
   type OverallScore,
 } from "./scoring";
+export {
+  runBrain,
+  parseBrainOutput,
+  guardSentence,
+  createFieldReader,
+  createSentenceSplitter,
+  BrainOutputSchema,
+  BrainSignalsSchema,
+  MAX_SAY_WORDS,
+  MAX_BRIDGE_WORDS,
+  type BrainInput,
+  type BrainResult,
+  type BrainOutput,
+  type BrainSignals,
+  type GuardContext,
+} from "./brain";
+export {
+  BRAIN_PROMPT,
+  BRAIN_DECISIONS,
+  ANSWER_QUALITIES,
+  FOLLOW_UP_DECISIONS,
+  type AnswerQuality,
+  type BrainDecision,
+  type BrainMode,
+  type BrainStage,
+} from "./prompts/brain";
+export {
+  BANNED_PHRASES,
+  bannedPhrase,
+  leaksKeyPoint,
+  opener,
+  phrases,
+  questionCount,
+  repeatedPhrase,
+  unspeakable,
+  wordCount as styleWordCount,
+  quotesCandidate as quotesCandidateText,
+} from "./style";

@@ -1,13 +1,43 @@
 // Voice tuning values (phase 8), in one place. Used by the interview page (client), the answer-audio
 // route (server) and `npm run voice:build` (Node, via type stripping), so this file has NO IMPORTS.
 //
-// Turn-taking is generous on purpose: pauses are never penalized, so the answer only ends after a
-// long silence, when the candidate taps "I'm done", or at the maximum length.
+// Turn-taking (phase 8b) is adaptive, like a person listening: about 1.2 s of silence ends a turn,
+// longer after a dangling "and" / "so" / "um" or a very short answer to a big question, a little
+// sooner after a clearly finished sentence. Pauses are never penalized and there is no "I'm done".
 
 export const VOICE_CONFIG = {
-  /** Silence after speech that ends the answer. */
-  endSilenceMs: 3000,
-  /** Longest answer; at this length the audio is submitted as a normal answer. */
+  turn: {
+    /** Silence after speech that ends a turn. */
+    baseEndMs: 1200,
+    /** ...after a clearly complete sentence (hint from the last chunk). */
+    completeEndMs: 900,
+    /** ...after a trailing "and", "so", "because", "um" or "...". */
+    trailingEndMs: 3500,
+    /** ...after a very short answer to a big question. */
+    shortAnswerEndMs: 2500,
+    /** Speech shorter than this counts as a very short answer. */
+    shortAnswerSpeechMs: 4000,
+    /** A question longer than this many words is a "big" question. */
+    bigQuestionWords: 14,
+    /** Wait this long (silence) for the last chunk's hint before deciding without it. */
+    hintWaitMs: 1700,
+    /** A pause this long cuts the recording into a chunk that is transcribed in the background. */
+    chunkPauseMs: 700,
+    /** No chunk shorter than this (speech time since the last cut). */
+    minChunkMs: 3000,
+    /** At most this many chunk cuts per minute (speech-to-text rate limits). */
+    maxCutsPerMinute: 12,
+    /** After the turn ends (backchannel playing), speech within this window takes the turn back. */
+    graceMs: 450,
+    /** No backchannel after less speech than this ("Yes." needs no "Mm-hm"). */
+    backchannelMinSpeechMs: 2500,
+    /** Silence before any speech: "Take your time." once, then "Still with me?" once. */
+    takeYourTimeMs: 9000,
+    stillWithMeMs: 25_000,
+    /** After "give me a moment": wait this long quietly before checking in. */
+    momentWaitMs: 60_000,
+  },
+  /** Longest answer; at this length the interviewer says "Let me jump in there." and moves on. */
   maxAnswerMs: 180_000,
   /** Largest audio upload (Vercel's request body limit is 4.5 MB). */
   maxUploadBytes: 4 * 1024 * 1024,
@@ -18,9 +48,17 @@ export const VOICE_CONFIG = {
   /** MediaRecorder bitrate: 180 s of speech is ~720 KB. */
   audioBitsPerSecond: 32_000,
 
-  /** Kokoro voice and speed (clips and in-browser synthesis). */
+  /** Kokoro voice and speed (clips and in-browser synthesis). 1.0 measured ~207 wpm; 1.05 ~212 wpm. */
   voice: "af_heart",
   speed: 1.0,
+  /** A rephrase after "can you repeat that?" is said a little slower. */
+  slowSpeed: 0.9,
+  /** Natural breath between two sentences of one reply (the audio itself is trimmed). */
+  sentenceGapMs: 160,
+  /** Fade when the interviewer is interrupted (never a hard cut). */
+  interruptFadeMs: 50,
+  /** A sentence Kokoro has not made by then is retried once; after that a fallback line is used. */
+  kokoroWaitMs: 3000,
 
   /** Mic level (0..1, smoothed RMS) that counts as speech, and how long it must last. */
   speechLevel: 0.06,
@@ -28,17 +66,13 @@ export const VOICE_CONFIG = {
   /** Below this level for noSignalMs while listening: "we can't hear you". */
   signalLevel: 0.003,
   noSignalMs: 6000,
-  /** No speech this long after the mic opened: the interviewer asks "Are you still there?" once. */
-  stillThereMs: 45_000,
-  /** No speech at all this long: the recorder is restarted silently (keeps uploads small). */
-  idleRestartMs: 120_000,
-  /** Barge-in: the candidate talks over the interviewer (mic level, sustained). */
-  bargeInLevel: 0.14,
-  bargeInMs: 350,
+  /** Barge-in: the candidate talks over the interviewer (mic level, sustained, above the echo). */
+  bargeInLevel: 0.12,
+  bargeInMs: 150,
+  /** While the interviewer plays, mic speech must exceed this share of its output level (echo gate). */
+  echoShare: 0.6,
   /** The stage keeps "speaking" this long after a sentence ends (no flicker between sentences). */
   playingHoldMs: 350,
-  /** Kokoro slower than this for the first sentence of a message: that message uses the basic voice. */
-  kokoroFirstMs: 6000,
   /** Server keep-alive while the candidate is speaking (matches typing mode). */
   keepAliveMs: 2 * 60_000,
 

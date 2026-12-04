@@ -10,6 +10,10 @@
 // Weights: downloaded from the official Hugging Face repo (onnx-community/Kokoro-82M-v1.0-ONNX,
 // Apache-2.0) into .cache/kokoro (gitignored). They are never committed; only the clips are.
 //
+// Every clip is generated from the cleaned speech text (src/lib/voice/speech-text.ts: numbers, symbols,
+// pronunciations), then trimmed, loudness-normalized (BS.1770, -16 LUFS, peak below -1 dBFS) and faded
+// (8 ms) with src/lib/voice/loudness.ts, the same code the browser uses on runtime speech.
+//
 // Encoding: ffmpeg (mp3, mono, 24 kHz, 48 kbps) when it is on PATH, otherwise the optional JS encoder
 // @breezystack/lamejs (install it with `npm i -D @breezystack/lamejs` if you have no ffmpeg).
 //
@@ -19,9 +23,24 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { VOICE_CONFIG } from "../src/lib/voice/config.ts";
+import { processSpeech, integratedLoudness, peak, TARGET_LUFS, PEAK_DBFS, FADE_MS } from "../src/lib/voice/loudness.ts";
 import { VOICE_PHRASES } from "../src/lib/voice/phrases.ts";
+import { SPEECH_TEXT_VERSION, speechText } from "../src/lib/voice/speech-text.ts";
 import { clipKey, splitSentences } from "../src/lib/voice/text.ts";
 import * as messages from "../src/server/interview/messages.ts";
+
+/** Windows may hold a just-replaced file briefly (indexer, antivirus): retry the write a few times. */
+function writeRetrying(path, data) {
+  for (let i = 0; ; i++) {
+    try {
+      writeFileSync(path, data);
+      return;
+    } catch (e) {
+      if (i >= 6) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150 * (i + 1));
+    }
+  }
+}
 
 const DRY = process.argv.includes("--dry");
 const OUT = join(process.cwd(), "public", "voice");
@@ -35,20 +54,25 @@ const SAMPLE_RATE = 24_000;
 
 function fixedMessages() {
   const m = messages;
-  const out = [m.INTRO_TEXT, m.INTRO_FOLLOWUP_TEXT, m.CLOSING_TEXT, m.ENDED_TEXT];
-  m.ACKS.forEach((_, i) => {
-    out.push(m.closingMessage(i), m.nextQuestionMessage(i, ""));
-  });
-  out.push(
-    m.coreStartMessage(""),
-    m.wrapUpMessage(""),
-    m.repeatMessage(""),
-    m.momentMessage(""),
-    m.reaskMessage(""),
-    m.followUpFallbackMessage(""),
-    m.clarifyFallbackMessage(""),
-  );
-  return out;
+  return [
+    m.INTRO_TEXT,
+    m.INTRO_FOLLOWUP_TEXT,
+    m.CORE_START_BRIDGE,
+    ...m.BRIDGES,
+    m.WRAP_UP_BRIDGE,
+    m.CANDIDATE_QUESTIONS_TEXT,
+    m.ANYTHING_ELSE_TEXT,
+    m.CLOSING_TEXT,
+    m.ENDED_TEXT,
+    m.MOMENT_TEXT,
+    ...m.DIDNT_CATCH,
+    ...m.REPHRASE_OPENERS,
+    m.CLARIFY_FALLBACK_TEXT,
+    m.BOUNDARY_TEXT,
+    m.BOUNDARY_END_TEXT,
+    m.PAUSE_END_TEXT,
+    m.typedEmptyMessage(""),
+  ];
 }
 
 function bankQuestions() {
@@ -85,6 +109,9 @@ for (const [name, texts] of Object.entries(groups)) {
 
 const header = {
   version: 1,
+  // Changing any of these regenerates every clip.
+  speechText: SPEECH_TEXT_VERSION,
+  processing: `lufs${TARGET_LUFS}-peak${PEAK_DBFS}-fade${FADE_MS}-trim-limit-v2`,
   voice: VOICE_CONFIG.voice,
   speed: VOICE_CONFIG.speed,
   model: VOICE_CONFIG.model.repo,
@@ -149,20 +176,12 @@ function encodeMp3(samples) {
   return Buffer.concat(parts);
 }
 
-/** Trim leading/trailing near-silence, keeping a short margin so words never clip. */
-function trim(samples) {
-  const threshold = 0.008;
-  const margin = Math.round(SAMPLE_RATE * 0.04);
-  let a = 0;
-  let b = samples.length - 1;
-  while (a < b && Math.abs(samples[a]) < threshold) a++;
-  while (b > a && Math.abs(samples[b]) < threshold) b--;
-  return samples.subarray(Math.max(0, a - margin), Math.min(samples.length, b + margin + 1));
-}
 
 // ---------- 4. Generate ----------
 
 mkdirSync(OUT, { recursive: true });
+const loudness = [];
+const peaks = [];
 if (todo.length) {
   const { env } = await import("@huggingface/transformers");
   env.cacheDir = CACHE;
@@ -178,11 +197,14 @@ if (todo.length) {
   console.log(`model ready in ${((Date.now() - t0) / 1000).toFixed(1)} s (${VOICE_CONFIG.model.repo}, ${BUILD_DTYPE}, cpu)`);
   let done = 0;
   for (const [key, sentence] of todo) {
-    const audio = await tts.generate(sentence, { voice: VOICE_CONFIG.voice, speed: VOICE_CONFIG.speed });
+    const audio = await tts.generate(speechText(sentence), { voice: VOICE_CONFIG.voice, speed: VOICE_CONFIG.speed });
     if (audio.sampling_rate !== SAMPLE_RATE) throw new Error(`unexpected sample rate ${audio.sampling_rate}`);
-    const samples = trim(audio.audio);
+    const samples = processSpeech(audio.audio, SAMPLE_RATE);
+    const l = integratedLoudness(samples, SAMPLE_RATE);
+    loudness.push(l);
+    peaks.push(20 * Math.log10(peak(samples)));
     const file = `${key.slice(0, 16)}.mp3`;
-    writeFileSync(join(OUT, file), encodeMp3(samples));
+    writeRetrying(join(OUT, file), encodeMp3(samples));
     clips[key] = { file, ms: Math.round((samples.length / SAMPLE_RATE) * 1000) };
     done += 1;
     if (done % 20 === 0 || done === todo.length) console.log(`  ${done}/${todo.length}`);
@@ -203,4 +225,9 @@ for (const f of readdirSync(OUT)) {
 const bytes = [...used].reduce((n, f) => n + statSync(join(OUT, f)).size, 0) + statSync(MANIFEST).size;
 const seconds = Object.values(sorted).reduce((n, c) => n + c.ms, 0) / 1000;
 console.log(`removed unused: ${removed}`);
+if (loudness.length) {
+  const finite = loudness.filter(Number.isFinite).sort((a, b) => a - b);
+  const q = (p) => finite[Math.min(finite.length - 1, Math.floor(p * finite.length))];
+  console.log(`loudness of new clips: min ${q(0).toFixed(1)} median ${q(0.5).toFixed(1)} max ${q(1).toFixed(1)} LUFS; highest peak ${Math.max(...peaks).toFixed(2)} dBFS`);
+}
 console.log(`OK clips=${used.size} audio=${(seconds / 60).toFixed(1)} min total=${(bytes / 1024 / 1024).toFixed(2)} MB (incl. manifest) encoder=${hasFfmpeg ? "ffmpeg" : "lamejs"}`);

@@ -9,16 +9,19 @@
 // demo notice on /start says; pasting is never blocked. No camera. The microphone only in voice mode.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { api, apiForm, needsSignIn, type AnswerSignals, type ApiResult, type CandidateTurn } from "@/components/api";
+import { api, apiForm, apiStream, needsSignIn, type AnswerSignals, type ApiResult, type CandidateTurn } from "@/components/api";
 import { EndScreen } from "@/components/candidate/end-screen";
 import { InterviewRoomView, type RoomNotice } from "@/components/candidate/room-view";
 import { SoundCheckView } from "@/components/voice/sound-check";
-import { useVoiceRoom, type AudioAnswer } from "@/components/voice/use-voice-room";
+import type { Tail } from "@/components/voice/logic/turn-taking";
+import { useVoiceRoom, type AnswerChunk, type AnswerEnd, type ReplySink } from "@/components/voice/use-voice-room";
 import type { VoiceNotice } from "@/components/voice/voice-dock";
 
 type Phase = "loading" | "ready" | "sending" | "received" | "ended";
 
 const RECEIVED_MS = 700;
+/** Calm retries for one answer chunk (it is re-sent once more before the answer is finished). */
+const CHUNK_RETRY_MS = [600, 1500];
 /** While the candidate types, tell the server they are still here at most this often. */
 const KEEPALIVE_MS = 2 * 60_000;
 /** Calm retries for 429 / 503 / network problems, with the same idempotency key. */
@@ -130,8 +133,14 @@ export function InterviewRoom() {
   const [voiceNotice, setVoiceNotice] = useState<VoiceNotice>(null);
   // The answer being sent, with its idempotency key and signals, so a retry never creates a duplicate.
   const pending = useRef<{ key: string; text: string; signals: AnswerSignals } | null>(null);
-  // A spoken answer being sent: the recording is kept in memory until the server has it.
-  const pendingAudio = useRef<{ key: string; answer: AudioAnswer; signals: AnswerSignals } | null>(null);
+  // A spoken answer: its chunks (kept in memory until the server has them) and, once finished, its end.
+  type VoiceAnswer = { key: string; chunks: Map<number, { chunk: AnswerChunk; sent: Promise<boolean> }>; end?: AnswerEnd; signals?: AnswerSignals };
+  const voiceAnswer = useRef<VoiceAnswer | null>(null);
+  const pendingVoice = useRef<VoiceAnswer | null>(null);
+  /** The reply currently streaming (a new answer after a barge-in waits for it). */
+  const inflight = useRef<Promise<void>>(Promise.resolve());
+  /** The voice room's reply() (the voice room is created below, with these callbacks). */
+  const voiceReply = useRef<(() => ReplySink) | null>(null);
   const sending = useRef(false);
   const lastPing = useRef(0);
   const signals = useAnswerSignals();
@@ -270,56 +279,143 @@ export function InterviewRoom() {
     setPhase("ready");
   }, [onAnswered, onProblem, signals, text, view]);
 
-  /** Send a spoken answer (or, with null, the one kept from a failed send). Same key on every retry. */
-  const sendAudio = useCallback(
-    async (answer: AudioAnswer | null) => {
-      if (!view || sending.current) return;
-      if (answer) pendingAudio.current = { key: crypto.randomUUID(), answer, signals: signals.snapshot() };
-      const p = pendingAudio.current;
-      if (!p) return;
-      const form = () => {
-        const f = new FormData();
-        f.append("audio", p.answer.blob, "answer");
-        f.append("idempotencyKey", p.key);
-        f.append("inputMode", "voice");
-        f.append("signals", JSON.stringify(p.signals));
-        f.append("durationMs", String(Math.round(p.answer.durationMs)));
-        f.append("peakLevel", p.answer.peakLevel.toFixed(3));
-        return f;
-      };
-      const url = `/api/interviews/${view.interviewId}/answer-audio`;
-      sending.current = true;
-      setPhase("sending");
-      setNotice(null);
-      setVoiceNotice(null);
+  const audioUrl = view ? `/api/interviews/${view.interviewId}/answer-audio` : "";
 
-      let r = await apiForm<CandidateTurn>(url, form());
-      let sttTries = 0;
-      for (const delay of RETRY_DELAYS_MS) {
+  /** Upload one piece of a spoken answer (transcribed on the server while the candidate talks on). */
+  const uploadChunk = useCallback(
+    async (key: string, c: AnswerChunk): Promise<{ ok: boolean; tail: Tail | null }> => {
+      const f = new FormData();
+      f.append("audio", c.blob, "answer");
+      f.append("idempotencyKey", key);
+      f.append("inputMode", "voice");
+      f.append("part", String(c.part));
+      f.append("durationMs", String(Math.round(c.durationMs)));
+      f.append("peakLevel", c.peakLevel.toFixed(3));
+      let r = await apiForm<{ received: true; tail: Tail }>(audioUrl, f);
+      for (const delay of CHUNK_RETRY_MS) {
         if (r.ok || ![0, 429, 503].includes(r.problem.status)) break;
-        // The server already retried speech-to-text with backoff; one more try here, then offer typing.
-        if (r.problem.code === "stt_unavailable" && sttTries++ >= 1) break;
-        setNotice("retrying");
         await sleep(delay);
-        r = await apiForm<CandidateTurn>(url, form());
+        r = await apiForm<{ received: true; tail: Tail }>(audioUrl, f);
       }
+      return r.ok ? { ok: true, tail: r.data.tail } : { ok: false, tail: null };
+    },
+    [audioUrl],
+  );
 
-      if (r.ok) {
-        pendingAudio.current = null;
-        onAnswered(r.data, view.interviewId);
+  const onChunk = useCallback(
+    (c: AnswerChunk): Promise<Tail | null> => {
+      const a = (voiceAnswer.current ??= { key: crypto.randomUUID(), chunks: new Map() });
+      const result = uploadChunk(a.key, c);
+      a.chunks.set(c.part, { chunk: c, sent: result.then((r) => r.ok) });
+      return result.then((r) => r.tail);
+    },
+    [uploadChunk],
+  );
+
+  /** The reply to a spoken answer arrived: it is being spoken; show it and listen (or finish). */
+  const onVoiceTurn = useCallback(
+    async (turn: CandidateTurn, sink: ReplySink, interviewId: string) => {
+      sessionStorage.removeItem(draftKey(interviewId));
+      setNotice(null);
+      sending.current = false;
+      const spoken = sink.end(turn);
+      if (turn.done) {
+        setPhase("received");
+        await spoken;
+        router.push("/done");
         return;
       }
-      if (!onProblem(r, view.interviewId)) return;
-      setNotice(null);
-      if (r.problem.code === "stale_answer" || r.problem.code === "conflict") {
-        pendingAudio.current = null;
-        setNotice("moved_on");
-      } else {
-        setVoiceNotice("send_failed");
-      }
+      showTurn(turn);
+      setText("");
       setPhase("ready");
     },
-    [onAnswered, onProblem, signals, view],
+    [router, showTurn],
+  );
+
+  /**
+   * Finish a spoken answer (or, with null, re-send the one kept from a failed send; same key, so the
+   * server never saves it twice). The reply streams back and is spoken sentence by sentence.
+   */
+  const sendVoice = useCallback(
+    async (end: AnswerEnd | null) => {
+      if (!view) return;
+      if (end) {
+        const a = voiceAnswer.current ?? { key: crypto.randomUUID(), chunks: new Map() };
+        voiceAnswer.current = null;
+        pendingVoice.current = { ...a, end, signals: signals.snapshot() };
+      }
+      const p = pendingVoice.current;
+      if (!p?.end) return;
+      const run = async () => {
+        if (!p.end) return;
+        sending.current = true;
+        setPhase("sending");
+        setNotice(null);
+        setVoiceNotice(null);
+        // Every piece must be on the server first; a piece that failed is sent once more.
+        for (let part = 0; part < p.end.parts; part++) {
+          const c = p.chunks.get(part);
+          if (!c) continue;
+          if (!(await c.sent)) {
+            const again = uploadChunk(p.key, c.chunk).then((r) => r.ok);
+            p.chunks.set(part, { chunk: c.chunk, sent: again });
+            if (!(await again)) {
+              sending.current = false;
+              setVoiceNotice("send_failed");
+              setPhase("ready");
+              return;
+            }
+          }
+        }
+        const form = () => {
+          const f = new FormData();
+          f.append("idempotencyKey", p.key);
+          f.append("inputMode", "voice");
+          f.append("final", "1");
+          f.append("parts", String(p.end!.parts));
+          f.append("durationMs", String(Math.round(p.end!.durationMs)));
+          f.append("peakLevel", p.end!.peakLevel.toFixed(3));
+          if (p.signals) f.append("signals", JSON.stringify(p.signals));
+          if (p.end!.replyTiming) f.append("replyTiming", JSON.stringify(p.end!.replyTiming));
+          return f;
+        };
+        const newSink = () => voiceReply.current?.() ?? { say: () => {}, end: async () => {}, fail: () => {} };
+        let sink = newSink();
+        let r = await apiStream<CandidateTurn>(audioUrl, form(), (t, slow) => sink.say(t, slow));
+        let sttTries = 0;
+        for (const delay of RETRY_DELAYS_MS) {
+          // Retried only before anything was spoken (the server's replay is idempotent either way).
+          if (r.ok || r.spoke || ![0, 429, 503].includes(r.problem.status)) break;
+          // The server already retried speech-to-text with backoff; one more try here, then offer typing.
+          if (r.problem.code === "stt_unavailable" && sttTries++ >= 1) break;
+          setNotice("retrying");
+          await sleep(delay);
+          sink = newSink();
+          r = await apiStream<CandidateTurn>(audioUrl, form(), (t, slow) => sink.say(t, slow));
+        }
+
+        if (r.ok) {
+          pendingVoice.current = null;
+          await onVoiceTurn(r.data, sink, view.interviewId);
+          return;
+        }
+        if (r.spoke) sink.fail();
+        if (!onProblem(r, view.interviewId)) return;
+        setNotice(null);
+        if (r.problem.code === "stale_answer" || r.problem.code === "conflict") {
+          pendingVoice.current = null;
+          setNotice("moved_on");
+        } else {
+          setVoiceNotice("send_failed");
+        }
+        setPhase("ready");
+      };
+      // A new answer after a barge-in waits for the reply that is still streaming.
+      const next = inflight.current.then(run, run);
+      inflight.current = next.catch(() => {});
+      await next;
+    },
+    [audioUrl, onProblem, onVoiceTurn, signals, uploadChunk, view],
   );
 
   const voice = useVoiceRoom({
@@ -327,17 +423,23 @@ export function InterviewRoom() {
     message: view?.message ?? "",
     turnKey,
     ready: phase === "ready",
-    onAnswer: (a) => void sendAudio(a),
+    onChunk,
+    onAnswerEnd: (e) => void sendVoice(e),
     onActivity: keepAlive,
+  });
+  useEffect(() => {
+    voiceReply.current = voice.reply;
   });
 
   const typeInstead = () => {
-    pendingAudio.current = null;
+    pendingVoice.current = null;
+    voiceAnswer.current = null;
     setVoiceNotice(null);
     voice.typeInstead();
   };
   const listen = () => {
-    pendingAudio.current = null;
+    pendingVoice.current = null;
+    voiceAnswer.current = null;
     setVoiceNotice(null);
     voice.useVoice();
   };
@@ -352,12 +454,10 @@ export function InterviewRoom() {
         micLevel={voice.micLevel}
         soundTest={voice.soundTest}
         model={voice.model}
-        basic={voice.basic}
         resuming={(view?.progress.current ?? 0) > 0}
         onAllowMic={voice.allowMic}
         onPlayTest={voice.playTest}
-        onStart={() => voice.start(false)}
-        onBasic={() => voice.start(true)}
+        onStart={voice.start}
         onType={typeInstead}
       />
     ) : undefined;
@@ -387,10 +487,9 @@ export function InterviewRoom() {
                 micLevel: voice.micLevel,
                 notice: voiceNotice,
                 announcement: voice.announcement,
-                onDone: voice.done,
                 onTypeInstead: typeInstead,
                 onListen: listen,
-                onResend: () => void sendAudio(null),
+                onResend: () => void sendVoice(null),
               },
               onUseVoice: listen,
             }

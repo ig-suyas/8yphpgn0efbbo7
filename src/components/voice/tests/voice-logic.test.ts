@@ -1,20 +1,26 @@
-// Pure voice logic: end-of-speech detection (injected clock), mic states, barge-in, the speech
-// fallback chain (mocked sources), levels. Fake data only.
+// Pure voice logic with injected clocks and fakes: adaptive turn-taking (end of turn, chunks,
+// backchannel grace, silence check-ins, the cap), mic states, barge-in, the streaming speech queue
+// (gapless scheduling, one voice per interview, fallbacks), levels. Fake data only.
 import { describe, expect, it, vi } from "vitest";
 import { VOICE_CONFIG } from "@/lib/voice/config";
+import { BACKCHANNELS, VOICE_PHRASES, pickBackchannel } from "@/lib/voice/phrases";
 import { createBargeInDetector } from "../logic/barge-in";
-import { createEndpointDetector, type EndpointEvent } from "../logic/endpoint";
 import { createLevelStore, rmsLevel, smoothLevel } from "../logic/level";
 import { MIC_COPY, micErrorStatus, micReducer, micTrouble, micUsable, voiceSupported, type MicEvent, type MicStatus } from "../logic/mic";
-import { chooseVoice, speakMessage, type SpeechSources } from "../logic/speaker";
+import { createSpeechQueue, type QueuePlayer, type QueueSources, type Scheduled } from "../logic/speech-queue";
+import { createTurnTaker, type TurnEvent } from "../logic/turn-taking";
+import { ALLOWED_SOURCES, VoiceSession, chooseEngine, pickFemaleVoice } from "../logic/voice-session";
+import { listenContext } from "../use-voice-room";
 
 const SPEECH = 0.3;
 const QUIET = 0.01; // room tone: a signal, but not speech
 const STEP = 33;
+const T = VOICE_CONFIG.turn;
 
+type Taker = ReturnType<typeof createTurnTaker>;
 /** Feed a level for `ms` milliseconds at ~30 Hz; collect events with their times. */
-function feed(d: ReturnType<typeof createEndpointDetector>, clock: { t: number }, level: number, ms: number) {
-  const out: { e: EndpointEvent; at: number }[] = [];
+function feed(d: Taker, clock: { t: number }, level: number, ms: number) {
+  const out: { e: TurnEvent; at: number }[] = [];
   const end = clock.t + ms;
   while (clock.t < end) {
     clock.t += STEP;
@@ -22,95 +28,200 @@ function feed(d: ReturnType<typeof createEndpointDetector>, clock: { t: number }
   }
   return out;
 }
+const names = (evs: { e: TurnEvent }[]) => evs.map((x) => x.e);
+const first = (evs: { e: TurnEvent; at: number }[], e: TurnEvent) => evs.find((x) => x.e === e);
 
-describe("end-of-speech detector", () => {
-  const setup = () => {
-    const d = createEndpointDetector();
+describe("turn-taking (end of turn)", () => {
+  const setup = (ctx = {}) => {
+    const d = createTurnTaker();
     const clock = { t: 1_000_000 };
-    d.start(clock.t);
+    d.start(clock.t, ctx);
     return { d, clock };
   };
 
-  it("ends the answer after 3 s of silence following speech", () => {
+  it("ends a short answer after about 1.2 s of silence, then a short grace window", () => {
     const { d, clock } = setup();
-    expect(feed(d, clock, SPEECH, 2000).map((x) => x.e)).toEqual(["speech_start"]);
-    const quietFrom = clock.t;
-    const events = feed(d, clock, QUIET, 4000);
-    const end = events.find((x) => x.e === "end");
-    expect(end).toBeDefined();
-    expect(end!.at - quietFrom).toBeGreaterThanOrEqual(VOICE_CONFIG.endSilenceMs);
-    expect(end!.at - quietFrom).toBeLessThan(VOICE_CONFIG.endSilenceMs + 2 * STEP);
+    expect(names(feed(d, clock, SPEECH, 1500))).toEqual(["speech_start"]);
+    const stop = clock.t;
+    const evs = feed(d, clock, QUIET, 2500);
+    const cand = first(evs, "end_candidate")!;
+    expect(cand.at - stop).toBeGreaterThanOrEqual(T.baseEndMs);
+    expect(cand.at - stop).toBeLessThan(T.baseEndMs + 2 * STEP);
+    const end = first(evs, "end")!;
+    expect(end.at - cand.at).toBeGreaterThanOrEqual(T.graceMs);
+    expect(end.at - cand.at).toBeLessThan(T.graceMs + 2 * STEP);
     expect(d.ended).toBe(true);
   });
 
-  it("short pauses (up to just under 3 s) never end the turn", () => {
+  it("pauses shorter than the threshold never end the turn (no fixed 3 s timeout either)", () => {
     const { d, clock } = setup();
-    feed(d, clock, SPEECH, 1000);
-    for (const pause of [500, 1500, 2800, 2900]) {
-      expect(feed(d, clock, QUIET, pause).map((x) => x.e)).not.toContain("end");
-      feed(d, clock, SPEECH, 600);
+    for (let i = 0; i < 4; i++) {
+      feed(d, clock, SPEECH, 1000);
+      // A long answer may be cut into chunks at these pauses, but the turn does not end.
+      expect(names(feed(d, clock, QUIET, T.baseEndMs - 150))).not.toContain("end_candidate");
     }
     expect(d.ended).toBe(false);
   });
 
   it("silence before any speech never ends the turn (thinking time is free)", () => {
     const { d, clock } = setup();
-    const events = feed(d, clock, QUIET, 30_000).map((x) => x.e);
-    expect(events).not.toContain("end");
-    expect(events).not.toContain("cap");
-    expect(d.hasSpeech).toBe(false);
+    const evs = feed(d, clock, QUIET, 60_000);
+    expect(names(evs)).not.toContain("end_candidate");
+    expect(d.ended).toBe(false);
   });
 
-  it("submits at the 180 s cap even while the candidate is still talking", () => {
+  it("a trailing 'and...' / 'so' / 'um' gets up to 3.5 s; resuming cancels the turn end", () => {
     const { d, clock } = setup();
-    const startAt = clock.t;
-    const events = feed(d, clock, SPEECH, 200_000);
-    const cap = events.find((x) => x.e === "cap");
-    expect(cap).toBeDefined();
-    expect(cap!.at - startAt).toBeGreaterThanOrEqual(VOICE_CONFIG.maxAnswerMs);
-    expect(cap!.at - startAt).toBeLessThan(VOICE_CONFIG.maxAnswerMs + 300);
-    expect(events.filter((x) => x.e === "cap")).toHaveLength(1);
-    expect(events.map((x) => x.e)).not.toContain("end");
+    feed(d, clock, SPEECH, 3200);
+    const stop = clock.t;
+    const evs = feed(d, clock, QUIET, T.chunkPauseMs + 100);
+    expect(names(evs)).toContain("cut");
+    d.cutPart(0);
+    d.hint(0, "trailing");
+    const more = feed(d, clock, QUIET, T.trailingEndMs - (clock.t - stop) - 100);
+    expect(names(more)).not.toContain("end_candidate");
+    expect(d.endThreshold(clock.t)).toBe(T.trailingEndMs);
+    // They carry on: the next pause decides afresh.
+    feed(d, clock, SPEECH, 800);
+    expect(d.endThreshold(clock.t)).toBe(T.baseEndMs);
+  });
+
+  it("a clearly complete sentence ends a little sooner (~0.9 s)", () => {
+    const { d, clock } = setup();
+    feed(d, clock, SPEECH, 3500);
+    const stop = clock.t;
+    const evs = feed(d, clock, QUIET, T.chunkPauseMs + STEP);
+    expect(names(evs)).toContain("cut");
+    d.cutPart(0);
+    d.hint(0, "complete");
+    const rest = feed(d, clock, QUIET, 2000);
+    const cand = first(rest, "end_candidate")!;
+    expect(cand.at - stop).toBeGreaterThanOrEqual(T.completeEndMs);
+    expect(cand.at - stop).toBeLessThan(T.baseEndMs);
+  });
+
+  it("waits for the last chunk's hint, but not forever", () => {
+    const { d, clock } = setup();
+    feed(d, clock, SPEECH, 3500);
+    const stop = clock.t;
+    const evs = feed(d, clock, QUIET, 4000);
+    // No hint ever arrives (speech-to-text is slow): decided without it after hintWaitMs.
+    const cand = first(evs, "end_candidate")!;
+    expect(cand.at - stop).toBeGreaterThanOrEqual(T.hintWaitMs);
+    expect(cand.at - stop).toBeLessThan(T.hintWaitMs + 2 * STEP);
+  });
+
+  it("a very short answer to a big question gets more time (~2.5 s)", () => {
+    const { d, clock } = setup({ bigQuestion: true });
+    feed(d, clock, SPEECH, 1200);
+    const stop = clock.t;
+    const evs = feed(d, clock, QUIET, 3500);
+    const cand = first(evs, "end_candidate")!;
+    expect(cand.at - stop).toBeGreaterThanOrEqual(T.shortAnswerEndMs);
+    expect(cand.at - stop).toBeLessThan(T.shortAnswerEndMs + 2 * STEP);
+  });
+
+  it("speech during the grace window takes the turn back ('resumed'), then it ends later", () => {
+    const { d, clock } = setup();
+    feed(d, clock, SPEECH, 1500);
+    const evs = feed(d, clock, QUIET, T.baseEndMs + 100);
+    expect(names(evs)).toContain("end_candidate");
+    const back = feed(d, clock, SPEECH, 600);
+    expect(names(back)).toEqual(["resumed"]);
+    expect(d.ended).toBe(false);
+    const end = feed(d, clock, QUIET, 2500);
+    expect(names(end)).toEqual(["end_candidate", "end"]);
+  });
+
+  it("cuts chunks at ~0.7 s pauses after enough speech, at most 12 a minute", () => {
+    const { d, clock } = setup();
+    let cuts = 0;
+    for (let i = 0; i < 20; i++) {
+      feed(d, clock, SPEECH, T.minChunkMs + 100);
+      const evs = feed(d, clock, QUIET, T.chunkPauseMs + 2 * STEP);
+      if (names(evs).includes("cut")) {
+        cuts += 1;
+        d.cutPart(cuts - 1);
+        d.hint(cuts - 1, "trailing");
+      }
+    }
+    // 20 pieces of ~3.9 s each is ~78 s: at most 12 cuts in the first minute, a few after it.
+    expect(cuts).toBeGreaterThanOrEqual(12);
+    expect(cuts).toBeLessThan(20);
+    expect(d.ended).toBe(false);
+  });
+
+  it("short pauses or short speech never cut a chunk", () => {
+    const { d, clock } = setup();
+    feed(d, clock, SPEECH, 1500);
+    expect(names(feed(d, clock, QUIET, T.chunkPauseMs + 100))).toEqual([]);
+    feed(d, clock, SPEECH, 2500);
+    expect(names(feed(d, clock, QUIET, T.chunkPauseMs - 100))).toEqual([]);
+  });
+
+  it("'Take your time' once at ~9 s and 'Still with me?' once at ~25 s of silence before any answer", () => {
+    const { d, clock } = setup();
+    const evs = feed(d, clock, QUIET, 60_000);
+    expect(names(evs)).toEqual(["take_your_time", "still_with_me"]);
+    expect(first(evs, "take_your_time")!.at - 1_000_000).toBeGreaterThanOrEqual(T.takeYourTimeMs);
+    expect(first(evs, "still_with_me")!.at - 1_000_000).toBeGreaterThanOrEqual(T.stillWithMeMs);
+  });
+
+  it("after 'give me a moment' it waits quietly (~60 s) before checking in", () => {
+    const { d, clock } = setup({ patientMs: T.momentWaitMs });
+    expect(names(feed(d, clock, QUIET, T.momentWaitMs - 1000))).toEqual([]);
+    expect(names(feed(d, clock, QUIET, 2000))).toEqual(["still_with_me"]);
+  });
+
+  it("caps the answer at 180 s even while the candidate is still talking", () => {
+    const { d, clock } = setup();
+    const evs = feed(d, clock, SPEECH, VOICE_CONFIG.maxAnswerMs + 500);
+    const cap = first(evs, "cap")!;
+    expect(cap.at - 1_000_000).toBeGreaterThanOrEqual(VOICE_CONFIG.maxAnswerMs);
+    expect(d.ended).toBe(true);
   });
 
   it("clicks shorter than the minimum speech time are not speech", () => {
     const { d, clock } = setup();
-    feed(d, clock, SPEECH, 66);
-    feed(d, clock, QUIET, 200);
+    feed(d, clock, SPEECH, VOICE_CONFIG.minSpeechMs - STEP);
+    feed(d, clock, QUIET, 3000);
     expect(d.hasSpeech).toBe(false);
   });
 
   it("reports no signal after 6 s of a dead mic, and when it comes back", () => {
     const { d, clock } = setup();
-    const events = feed(d, clock, 0, 7000);
-    const ns = events.find((x) => x.e === "no_signal");
-    expect(ns).toBeDefined();
-    expect(ns!.at - 1_000_000).toBeGreaterThanOrEqual(VOICE_CONFIG.noSignalMs);
-    expect(events.filter((x) => x.e === "no_signal")).toHaveLength(1);
-    expect(feed(d, clock, QUIET, 100).map((x) => x.e)).toEqual(["signal_back"]);
+    expect(names(feed(d, clock, 0, VOICE_CONFIG.noSignalMs + 100))).toEqual(["no_signal"]);
+    expect(names(feed(d, clock, QUIET, 100))).toEqual(["signal_back"]);
   });
 
-  it("asks 'are you still there' once after the long silence, and restarts the recorder when idle", () => {
+  it("tracks the peak level and whether speech is left uncut", () => {
     const { d, clock } = setup();
-    const events = feed(d, clock, QUIET, VOICE_CONFIG.idleRestartMs + 1000).map((x) => x.e);
-    expect(events.filter((e) => e === "still_there")).toHaveLength(1);
-    expect(events).toContain("restart");
+    feed(d, clock, 0.5, 400);
+    expect(d.peak).toBe(0.5);
+    expect(d.uncut).toBe(true);
+    d.cutNow();
+    expect(d.uncut).toBe(false);
   });
 
-  it("resume() after the prompt restarts the silence clock", () => {
-    const { d, clock } = setup();
-    feed(d, clock, SPEECH, 500);
-    feed(d, clock, QUIET, 2500);
-    d.resume(clock.t);
-    expect(feed(d, clock, QUIET, 2500).map((x) => x.e)).not.toContain("end");
+  it("how to listen after a message: big questions and 'take your time' change it", () => {
+    expect(listenContext("Why?").bigQuestion).toBe(false);
+    expect(listenContext("Walk me through how you would design the caching layer for a busy read-heavy service.").bigQuestion).toBe(true);
+    expect(listenContext("Sure, take your time.").patientMs).toBe(T.momentWaitMs);
+    expect(listenContext("Okay.").patientMs).toBeUndefined();
   });
+});
 
-  it("tracks the peak level (sent with the clip)", () => {
-    const { d, clock } = setup();
-    feed(d, clock, 0.2, 100);
-    feed(d, clock, 0.7, 100);
-    feed(d, clock, 0.1, 100);
-    expect(d.peak).toBeCloseTo(0.7);
+describe("backchannels", () => {
+  it("at least 8 neutral lines, all pre-generated clips, never the same twice in a row", () => {
+    expect(BACKCHANNELS.length).toBeGreaterThanOrEqual(8);
+    for (const b of BACKCHANNELS) expect(VOICE_PHRASES).toContain(b);
+    for (const b of BACKCHANNELS) expect(b).not.toMatch(/\b(great|good|excellent|perfect|correct|wrong|exactly|nice)\b/i);
+    let prev: string | null = null;
+    for (let i = 0; i < 200; i++) {
+      const next = pickBackchannel(prev, Math.random());
+      expect(next).not.toBe(prev);
+      prev = next;
+    }
   });
 });
 
@@ -201,127 +312,199 @@ describe("barge-in", () => {
   });
 });
 
-describe("speech pipeline (fallback chain)", () => {
-  type B = { id: string };
-  const make = (o: { clips?: string[]; kokoroReady?: boolean; kokoroFails?: boolean; clipFails?: boolean; synth?: boolean } = {}) => {
+describe("speech queue (streaming, gapless, one voice)", () => {
+  type B = { id: string; ms: number };
+  const make = (o: { clips?: string[]; kokoro?: "ready" | "never" | "fails" | "slow" | "none"; fallback?: boolean; engine?: "kokoro" | "browser" | "text"; synthMs?: number } = {}) => {
     const log: string[] = [];
-    const sources: SpeechSources<B> = {
-      hasClip: async (s) => (o.clips ?? []).includes(s),
-      clip: vi.fn(async (s: string) => {
-        if (o.clipFails) throw new Error("fetch failed");
-        log.push(`prep clip ${s}`);
-        return { id: `clip:${s}` };
-      }),
-      kokoro: {
-        ready: () => !!o.kokoroReady,
-        synth: vi.fn(async (s: string) => {
-          if (o.kokoroFails) throw new Error("model failed");
-          log.push(`prep kokoro ${s}`);
-          return { id: `kokoro:${s}` };
-        }),
-      },
-      synth:
-        o.synth === false
+    const t0 = 1000;
+    let clock = t0;
+    const now = () => clock;
+    let tail = 0;
+    const session = new VoiceSession({ kokoroUsable: (o.engine ?? "kokoro") === "kokoro", femaleBrowserVoice: o.engine === "browser" });
+    const sources: QueueSources<B> = {
+      clip: vi.fn(async (s: string) => ((o.clips ?? []).includes(s) ? { id: `clip:${s}`, ms: 500 } : null)),
+      kokoro:
+        o.kokoro === "none"
           ? null
           : {
-              available: () => true,
-              speak: vi.fn(async (s: string) => {
-                log.push(`synth ${s}`);
+              whenReady: async () => o.kokoro !== "never",
+              synth: vi.fn(async (s: string) => {
+                if (o.kokoro === "fails") throw new Error("model failed");
+                if (o.kokoro === "slow") await new Promise((r) => setTimeout(r, 60));
+                await new Promise((r) => setTimeout(r, o.synthMs ?? 1));
+                return { id: `kokoro:${s}`, ms: 500 };
               }),
             },
+      fallbackClip: vi.fn(async () => (o.fallback === false ? null : { id: "fallback", ms: 400 })),
+      browser: { speak: vi.fn(async (s: string) => void log.push(`browser ${s}`)) },
     };
-    const player = {
-      play: vi.fn(async (b: B) => {
+    const fades: number[] = [];
+    const player: QueuePlayer<B> = {
+      // A fake audio clock: each buffer starts right after the last one (plus the gap), like Web Audio.
+      enqueue(b): Scheduled {
+        const start = Math.max(clock, tail ? tail + 160 : clock);
+        tail = start + b.ms;
         log.push(`play ${b.id}`);
-      }),
+        const end = tail;
+        // Like real audio, "ended" comes later than the start (never synchronously).
+        return { startAt: start, endAt: end, ended: new Promise((r) => setTimeout(() => r(end), 2)) };
+      },
+      fadeOut: (ms) => void fades.push(ms),
     };
-    return { sources, player, log };
-  };
-  const text = "Thank you. How would you cache this? Why that way?";
-  const all = ["Thank you.", "How would you cache this?", "Why that way?"];
-
-  it("1: plays pre-generated clips when every sentence has one", async () => {
-    const { sources, player, log } = make({ clips: all });
-    const r = await speakMessage(text, { sources, player, signal: new AbortController().signal });
-    expect(r.voice).toBe("clips");
-    expect(r.sources).toEqual(["clip", "clip", "clip"]);
-    expect(log.filter((l) => l.startsWith("play"))).toEqual(all.map((s) => `play clip:${s}`));
-  });
-
-  it("2: uses Kokoro for sentences without a clip when the model is ready (clips still win)", async () => {
-    const { sources, player } = make({ clips: ["Thank you."], kokoroReady: true });
-    const r = await speakMessage(text, { sources, player, signal: new AbortController().signal });
-    expect(r.voice).toBe("kokoro");
-    expect(r.sources).toEqual(["clip", "kokoro", "kokoro"]);
-  });
-
-  it("3: the whole message uses the basic voice when Kokoro is not ready (one voice per message)", async () => {
-    const { sources, player } = make({ clips: ["Thank you."], kokoroReady: false });
-    const r = await speakMessage(text, { sources, player, signal: new AbortController().signal });
-    expect(r.voice).toBe("basic");
-    expect(r.sources).toEqual(["synth", "synth", "synth"]);
-    expect(player.play).not.toHaveBeenCalled();
-  });
-
-  it("basic voice chosen by the candidate never waits for Kokoro", async () => {
-    const { sources, player } = make({ kokoroReady: true });
-    const r = await speakMessage(text, { sources, player, signal: new AbortController().signal, basicOnly: true });
-    expect(r.voice).toBe("basic");
-    expect(sources.kokoro!.synth).not.toHaveBeenCalled();
-  });
-
-  it("a failing clip falls back to Kokoro, a failing Kokoro falls back to the basic voice", async () => {
-    const a = make({ clips: all, clipFails: true, kokoroReady: true });
-    expect((await speakMessage(text, { ...a, signal: new AbortController().signal })).sources).toEqual(["kokoro", "kokoro", "kokoro"]);
-    const b = make({ kokoroReady: true, kokoroFails: true });
-    expect((await speakMessage(text, { ...b, signal: new AbortController().signal })).sources).toEqual(["synth", "synth", "synth"]);
-  });
-
-  it("a failing playback falls back to the basic voice for that sentence", async () => {
-    const { sources, player } = make({ clips: all });
-    player.play.mockRejectedValueOnce(new Error("decode"));
-    const r = await speakMessage(text, { sources, player, signal: new AbortController().signal });
-    expect(r.sources).toEqual(["synth", "clip", "clip"]);
-  });
-
-  it("with nothing that can speak, clips play and the rest stays on screen as text", async () => {
-    const { sources, player } = make({ clips: ["Thank you."], synth: false });
-    const r = await speakMessage(text, { sources, player, signal: new AbortController().signal });
-    expect(r.sources).toEqual(["clip", "skip", "skip"]);
-    expect(chooseVoice([true, false], false, false)).toBe("clips");
-  });
-
-  it("the first sentence starts playing while the next one is prepared (lookahead 1)", async () => {
-    const { sources, player, log } = make({ kokoroReady: true });
-    await speakMessage(text, { sources, player, signal: new AbortController().signal });
-    expect(log.indexOf(`prep kokoro ${all[1]}`)).toBeLessThan(log.indexOf(`play kokoro:${all[0]}`));
-    expect(log.indexOf(`play kokoro:${all[0]}`)).toBeLessThan(log.indexOf(`prep kokoro ${all[2]}`));
-  });
-
-  it("Kokoro too slow for the first sentence: the whole message uses the basic voice instead of a silence", async () => {
-    const { sources, player } = make({ clips: ["Thank you."], kokoroReady: true });
-    (sources.kokoro!.synth as ReturnType<typeof vi.fn>).mockImplementation(() => new Promise(() => {}));
-    const r = await speakMessage(text, { sources, player, signal: new AbortController().signal, kokoroFirstMs: 30 });
-    expect(r.voice).toBe("basic");
-    expect(r.sources).toEqual(["synth", "synth", "synth"]);
-    expect(player.play).not.toHaveBeenCalled();
-  });
-
-  it("Kokoro within the time limit keeps the full voice", async () => {
-    const { sources, player } = make({ clips: ["Thank you."], kokoroReady: true });
-    const r = await speakMessage(text, { sources, player, signal: new AbortController().signal, kokoroFirstMs: 1000 });
-    expect(r.sources).toEqual(["clip", "kokoro", "kokoro"]);
-  });
-
-  it("stops at once when aborted (barge-in)", async () => {
-    const { sources, player } = make({ clips: all });
     const ac = new AbortController();
-    player.play.mockImplementationOnce(async () => {
-      ac.abort();
+    const captions: string[] = [];
+    const q = createSpeechQueue<B>({
+      session,
+      sources,
+      player,
+      signal: ac.signal,
+      now,
+      kokoroWaitMs: 30,
+      sentenceGapMs: 160,
+      interruptFadeMs: 50,
+      readMsPerWord: 1,
+      onSentence: (text, _src, forced) => captions.push(`${forced ? "cc " : ""}${text}`),
     });
-    const r = await speakMessage(text, { sources, player, signal: ac.signal });
+    return { q, log, session, ac, fades, captions, sources, advance: (ms: number) => (clock += ms) };
+  };
+  const all = ["Thanks for that.", "How would you cache this?", "Why that way?"];
+
+  it("speaks sentences as they arrive, in order, scheduled back to back (no gaps beyond the breath)", async () => {
+    const { q, log } = make({ clips: [all[0]], kokoro: "ready" });
+    q.push({ text: all[0] });
+    await new Promise((r) => setTimeout(r, 5));
+    q.push({ text: all[1] });
+    q.push({ text: all[2] });
+    q.end();
+    const r = await q.done;
+    expect(log).toEqual([`play clip:${all[0]}`, `play kokoro:${all[1]}`, `play kokoro:${all[2]}`]);
+    expect(r.sentences).toBe(3);
+    expect(r.maxGapMs).toBe(0);
+    expect(r.sources).toEqual(["clip", "kokoro", "kokoro"]);
+  });
+
+  it("the next sentence is made while the current one plays (speak-ahead), not after it ends", async () => {
+    const { q, sources, log } = make({ kokoro: "ready", synthMs: 20 });
+    const t0 = Date.now();
+    for (const s of all) q.push({ text: s });
+    q.end();
+    await q.done;
+    // Each fake sentence plays for 500 ms; all three were made back to back in far less time.
+    expect((sources.kokoro!.synth as ReturnType<typeof vi.fn>).mock.calls.length).toBe(3);
+    expect(Date.now() - t0).toBeLessThan(400);
+    expect(log).toEqual(all.map((s) => `play kokoro:${s}`));
+  });
+
+  it("a slowed rephrase never uses the normal-speed clip", async () => {
+    const { q, log } = make({ clips: all, kokoro: "ready" });
+    q.push({ text: all[1], slow: true });
+    q.end();
+    await q.done;
+    expect(log).toEqual([`play kokoro:${all[1]}`]);
+  });
+
+  it("Kokoro late or failing: retried once, then the pre-generated af_heart line plus a caption, never another voice", async () => {
+    const { q, log, session, captions } = make({ kokoro: "fails" });
+    q.push({ text: all[1] });
+    q.end();
+    const r = await q.done;
+    await new Promise((r) => setTimeout(r, 5)); // captions follow the audio clock
+    expect(log).toEqual(["play fallback"]);
+    expect(r.sources).toEqual(["fallback_clip"]);
+    expect(captions).toEqual([`cc ${all[1]}`]);
+    const turn = session.takeTurnLog();
+    expect(turn.fallbacks).toBe(2); // the retry and the fallback line
+    expect(turn.autoCaption).toBe(true);
+    expect(log.some((l) => l.startsWith("browser"))).toBe(false);
+  });
+
+  it("the fallback line is said once per reply; later misses only go on screen, without another wait", async () => {
+    const { q, log, captions, sources } = make({ kokoro: "fails" });
+    q.push({ text: all[1] });
+    q.push({ text: all[2] });
+    q.end();
+    const r = await q.done;
+    await new Promise((r) => setTimeout(r, 5));
+    expect(log).toEqual(["play fallback"]);
+    expect(captions).toEqual([`cc ${all[1]}`, `cc ${all[2]}`]);
+    expect(r.sources).toEqual(["fallback_clip", "fallback_clip"]);
+    expect(r.autoCaption).toBe(true);
+    // Kokoro was asked for the first sentence only (twice: the try and the retry).
+    expect((sources.kokoro!.synth as ReturnType<typeof vi.fn>).mock.calls.length).toBe(2);
+  });
+
+  it("a Kokoro that never loads in a kokoro session still never switches to the browser voice", async () => {
+    const { q, log, session } = make({ kokoro: "never", clips: [all[0]] });
+    for (const s of all) q.push({ text: s });
+    q.end();
+    await q.done;
+    expect(log.some((l) => l.startsWith("browser"))).toBe(false);
+    expect(session.history.every((s) => ALLOWED_SOURCES.kokoro.includes(s))).toBe(true);
+  });
+
+  it("a browser-voice session uses only the browser voice, clips included", async () => {
+    const { q, log, session } = make({ engine: "browser", clips: all });
+    for (const s of all) q.push({ text: s });
+    q.end();
+    await q.done;
+    expect(log).toEqual(all.map((s) => `browser ${s}`));
+    expect(session.history).toEqual(["browser", "browser", "browser"]);
+  });
+
+  it("a text session voices nothing and shows each sentence as a caption", async () => {
+    const { q, log, captions } = make({ engine: "text", clips: all });
+    for (const s of all) q.push({ text: s });
+    q.end();
+    await q.done;
+    expect(log).toEqual([]);
+    expect(captions).toEqual(all.map((s) => `cc ${s}`));
+  });
+
+  it("mixing engines is impossible: recording a foreign source throws (a test failure, not a fallback)", () => {
+    const s = new VoiceSession({ kokoroUsable: true, femaleBrowserVoice: true });
+    expect(s.engine).toBe("kokoro");
+    s.record("clip");
+    s.record("kokoro");
+    expect(() => s.record("browser")).toThrow(/voice mix/);
+    const b = new VoiceSession({ kokoroUsable: false, femaleBrowserVoice: true });
+    expect(() => b.record("clip")).toThrow(/voice mix/);
+  });
+
+  it("an interruption fades out over 50 ms and stops the queue", async () => {
+    const { q, ac, fades } = make({ clips: all });
+    q.push({ text: all[0] });
+    ac.abort();
+    q.push({ text: all[1] });
+    q.end();
+    const r = await q.done;
+    expect(fades).toEqual([50]);
     expect(r.stopped).toBe(true);
-    expect(player.play).toHaveBeenCalledTimes(1);
+  });
+
+  it("only one reply's sentences are in a queue: nothing stacks after end()", async () => {
+    const { q, log } = make({ clips: all });
+    q.push({ text: all[0] });
+    q.end();
+    q.push({ text: all[1] });
+    await q.done;
+    expect(log).toEqual([`play clip:${all[0]}`]);
+  });
+});
+
+describe("one voice for the interview", () => {
+  it("kokoro whenever it can load; else a female browser voice; else text", () => {
+    expect(chooseEngine({ kokoroUsable: true, femaleBrowserVoice: true })).toBe("kokoro");
+    expect(chooseEngine({ kokoroUsable: false, femaleBrowserVoice: true })).toBe("browser");
+    expect(chooseEngine({ kokoroUsable: false, femaleBrowserVoice: false })).toBe("text");
+  });
+
+  it("only female English browser voices are ever picked", () => {
+    const v = (name: string, lang = "en-US") => ({ name, lang });
+    expect(pickFemaleVoice([v("Microsoft David - English (United States)"), v("Microsoft Zira - English (United States)")])?.name).toMatch(/Zira/);
+    expect(pickFemaleVoice([v("Google UK English Male", "en-GB"), v("Google UK English Female", "en-GB")])?.name).toBe("Google UK English Female");
+    expect(pickFemaleVoice([v("Alex"), v("Daniel", "en-GB")])).toBeNull();
+    expect(pickFemaleVoice([v("Amélie", "fr-CA")])).toBeNull();
+    expect(pickFemaleVoice([v("Samantha"), v("Karen", "en-AU")])?.name).toBe("Samantha");
   });
 });
 

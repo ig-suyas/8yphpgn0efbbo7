@@ -10,6 +10,7 @@ import { enforceRateLimit, type RateLimiter } from "@/server/rate-limit";
 import { timingFromEnv } from "./flow";
 import { InterviewIdSchema } from "./public";
 import { retryPendingReports, type ServiceDeps } from "./service";
+import { replyResponse, wantsStream, type SentenceSink } from "./stream";
 
 export function productionDeps(): ServiceDeps {
   return { repo: new DrizzleInterviewRepo(), llm: getLlm, timing: timingFromEnv() };
@@ -33,6 +34,40 @@ export async function candidateRoute(
     return json(result);
   } catch (e) {
     unstable_rethrow(e); // let Next handle its own control-flow errors (e.g. during prerendering)
+    return errorResponse(e, where);
+  }
+}
+
+/**
+ * Run an answer route: like candidateRoute, plus a streamed reply when the client asks for NDJSON
+ * (sentences as soon as they are ready) and deferred work (scoring, memory notes, planning) that runs
+ * after the response has finished. `limiter` null: the handler enforces its own (it depends on the body).
+ */
+export async function candidateAnswerRoute(
+  req: Request,
+  where: string,
+  limiter: RateLimiter | null,
+  handler: (deps: ServiceDeps, user: AppSessionUser, onSentence: SentenceSink) => Promise<unknown>,
+): Promise<Response> {
+  let user: AppSessionUser;
+  try {
+    user = await requireUser();
+    if (limiter) enforceRateLimit(limiter, `${where}:${user.id}`);
+  } catch (e) {
+    unstable_rethrow(e);
+    return errorResponse(e, where);
+  }
+  const tasks: (() => Promise<void>)[] = [];
+  const deps: ServiceDeps = { ...productionDeps(), defer: (task) => void tasks.push(task) };
+  // Registered now (inside the request); runs once the response, streamed or not, has finished.
+  after(async () => {
+    for (const task of tasks) await task().catch(() => console.error(`[${where}] deferred task failed`));
+    await retryPendingReports(deps, user.id);
+  });
+  try {
+    return await replyResponse((onSentence) => handler(deps, user, onSentence), wantsStream(req), where);
+  } catch (e) {
+    unstable_rethrow(e);
     return errorResponse(e, where);
   }
 }

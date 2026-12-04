@@ -110,7 +110,6 @@ export function VoicePreview({ state, turn = FIXTURE_QUESTION, stageAvatar }: { 
       onAllowMic={noop}
       onPlayTest={noop}
       onStart={noop}
-      onBasic={noop}
       onType={noop}
     />
   ) : undefined;
@@ -135,7 +134,6 @@ export function VoicePreview({ state, turn = FIXTURE_QUESTION, stageAvatar }: { 
           mic,
           micLevelValue: state === "voice-listening" ? 0.42 : state === "voice-nosignal" ? 0 : 0.1,
           notice: state === "voice-failed" ? "send_failed" : null,
-          onDone: noop,
           onTypeInstead: noop,
           onListen: noop,
           onResend: noop,
@@ -146,9 +144,15 @@ export function VoicePreview({ state, turn = FIXTURE_QUESTION, stageAvatar }: { 
   );
 }
 
+/** QA marks on <body> for the Playwright voice check (sizes and counts only, never audio). */
+function qaMark(key: string, value: string) {
+  document.body.dataset[key] = value;
+}
+
 /**
- * The real voice controller (mic, end-of-speech, clips, Kokoro, basic voice) with a fake submit, so the
- * sound check and listening flow can be exercised with a fake microphone. Nothing is uploaded.
+ * The real voice controller (mic, turn-taking, clips, Kokoro, streamed replies) with a fake server, so
+ * the sound check and the listening flow can be exercised with a fake microphone. Nothing is uploaded:
+ * only chunk sizes are exposed for QA.
  */
 export function VoiceLivePreview({ stageAvatar }: { stageAvatar?: boolean }) {
   const script = [FIXTURE_INTRO, FIXTURE_QUESTION, FIXTURE_FOLLOW_UP];
@@ -163,18 +167,27 @@ export function VoiceLivePreview({ stageAvatar }: { stageAvatar?: boolean }) {
     message: turn.message,
     turnKey,
     ready: phase === "ready",
-    onAnswer: (a) => {
-      setAnswers((n) => n + 1);
-      setPhase("sending");
+    onChunk: async (c) => {
       // The recording stays in this tab and is dropped; only its size is exposed for QA.
-      document.body.dataset.lastAnswerBytes = String(a.blob.size);
-      document.body.dataset.lastAnswerType = a.blob.type;
-      setTimeout(() => setPhase("received"), 900);
+      qaMark("lastChunkBytes", String(c.blob.size));
+      qaMark("lastChunkType", c.blob.type);
+      qaMark("chunks", String(Number(document.body.dataset.chunks ?? 0) + 1));
+      return "complete";
+    },
+    onAnswerEnd: (e) => {
+      setAnswers((n) => n + 1);
+      qaMark("lastAnswerParts", String(e.parts));
+      setPhase("sending");
+      // A fake streamed reply: the next fixture, sentence by sentence.
+      const next = script[(i + 1) % script.length];
       setTimeout(() => {
+        const sink = voice.reply();
+        for (const s of next.message.split(/(?<=[.?!])\s+/)) sink.say(s);
+        void sink.end({ message: next.message, done: false });
         setI((n) => (n + 1) % script.length);
         setTurnKey((k) => k + 1);
         setPhase("ready");
-      }, 1600);
+      }, 700);
     },
   });
   const loading = voice.supported === null;
@@ -206,11 +219,9 @@ export function VoiceLivePreview({ stageAvatar }: { stageAvatar?: boolean }) {
                       micLevel={voice.micLevel}
                       soundTest={voice.soundTest}
                       model={voice.model}
-                      basic={voice.basic}
                       onAllowMic={voice.allowMic}
                       onPlayTest={voice.playTest}
-                      onStart={() => voice.start(false)}
-                      onBasic={() => voice.start(true)}
+                      onStart={voice.start}
                       onType={voice.typeInstead}
                     />
                   ) : undefined,
@@ -222,7 +233,6 @@ export function VoiceLivePreview({ stageAvatar }: { stageAvatar?: boolean }) {
                   micLevel: voice.micLevel,
                   notice: null,
                   announcement: voice.announcement,
-                  onDone: voice.done,
                   onTypeInstead: voice.typeInstead,
                   onListen: voice.useVoice,
                   onResend: noop,

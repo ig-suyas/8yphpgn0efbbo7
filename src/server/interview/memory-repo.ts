@@ -1,6 +1,7 @@
 // In-memory InterviewRepo for unit tests. Mirrors the database constraints the flow relies on:
 // one active interview per user, unique idempotency key per interview, one reply per candidate turn.
 import { randomUUID } from "node:crypto";
+import type { TurnMeta } from "./brain-state";
 import {
   ActiveInterviewExistsError,
   type InterviewRecord,
@@ -8,6 +9,8 @@ import {
   type NewInterview,
   type NewTurn,
   type PendingReport,
+  type PlanWrite,
+  type TurnMetaRecord,
   type ReportWrite,
   type TurnIntegrityWrite,
   type TurnRecord,
@@ -24,6 +27,10 @@ export class MemoryInterviewRepo implements InterviewRepo {
   readonly reports = new Map<string, StoredReport>();
   /** turnId -> admin-only integrity data, kept apart from turns like the separate DB columns. */
   readonly signals = new Map<string, TurnIntegrityWrite>();
+  /** turnId -> admin-only metadata (interviewer turns). */
+  readonly meta = new Map<string, TurnMeta>();
+  /** `${interviewId}|${answerKey}` -> part -> {text, at}. */
+  readonly parts = new Map<string, Map<number, { text: string; at: Date }>>();
   private seq = 0;
 
   async findActiveInterview(userId: string) {
@@ -45,6 +52,7 @@ export class MemoryInterviewRepo implements InterviewRepo {
       candidateProfile: null,
       generatedQuestions: null,
       memoryNotes: {},
+      brainState: null,
       startedAt: now,
       finishedAt: null,
       lastActivityAt: now,
@@ -154,9 +162,60 @@ export class MemoryInterviewRepo implements InterviewRepo {
       .map((r) => ({ interviewId: r.interviewId, questionId: r.questionId, attempts: r.attempts }));
   }
 
+  async setPlan(interviewId: string, plan: PlanWrite) {
+    const i = this.interviews.get(interviewId);
+    if (!i || i.stage !== "intro" || i.status !== "in_progress" || i.questionIds.length > 0) return false;
+    Object.assign(i, structuredClone(plan));
+    return true;
+  }
+
+  async mergeTurnMeta(turnId: string, patch: TurnMeta) {
+    const t = this.turns.find((x) => x.id === turnId);
+    if (!t || t.role !== "interviewer") return;
+    this.meta.set(turnId, { ...(this.meta.get(turnId) ?? {}), ...structuredClone(patch) });
+  }
+
+  async listTurnMeta(interviewId: string): Promise<TurnMetaRecord[]> {
+    return this.turns
+      .filter((t) => t.interviewId === interviewId && this.meta.has(t.id))
+      .map((t) => ({ turnId: t.id, meta: structuredClone(this.meta.get(t.id)!) }));
+  }
+
+  async putAnswerPart(interviewId: string, answerKey: string, part: number, text: string, now: Date) {
+    const k = `${interviewId}|${answerKey}`;
+    const m = this.parts.get(k) ?? new Map();
+    m.set(part, { text, at: now });
+    this.parts.set(k, m);
+  }
+
+  async listAnswerParts(interviewId: string, answerKey: string) {
+    const m = this.parts.get(`${interviewId}|${answerKey}`);
+    return m ? [...m.entries()].sort((a, b) => a[0] - b[0]).map(([part, v]) => ({ part, text: v.text })) : [];
+  }
+
+  async deleteAnswerParts(interviewId: string, answerKey: string) {
+    this.parts.delete(`${interviewId}|${answerKey}`);
+  }
+
+  async deleteStaleAnswerParts(before: Date) {
+    let n = 0;
+    for (const [k, m] of this.parts) {
+      for (const [p, v] of m) {
+        if (v.at.getTime() < before.getTime()) {
+          m.delete(p);
+          n += 1;
+        }
+      }
+      if (!m.size) this.parts.delete(k);
+    }
+    return n;
+  }
+
   private pushTurn(turn: NewTurn, now: Date): TurnRecord {
-    const record: TurnRecord = { ...turn, id: randomUUID(), seq: ++this.seq, createdAt: new Date(now.getTime() + this.seq) };
+    const { meta, ...rest } = turn;
+    const record: TurnRecord = { ...rest, id: randomUUID(), seq: ++this.seq, createdAt: new Date(now.getTime() + this.seq) };
     this.turns.push(record);
+    if (meta && record.role === "interviewer") this.meta.set(record.id, structuredClone(meta));
     return record;
   }
 }

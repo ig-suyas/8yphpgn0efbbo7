@@ -8,21 +8,24 @@ import { HIDDEN_STRINGS } from "@/components/candidate/fixtures";
 import { deriveIntegrity, type RawSignals } from "@/lib/integrity";
 import { VOICE_CONFIG } from "@/lib/voice/config";
 import { HttpError } from "@/server/http";
-import { reaskMessage } from "@/server/interview/flow";
+import { DIDNT_CATCH } from "@/server/interview/flow";
 import { MemoryInterviewRepo } from "@/server/interview/memory-repo";
-import { CANDIDATE_RESPONSE_FIELDS } from "@/server/interview/public";
+import { CANDIDATE_RESPONSE_FIELDS, NDJSON, STREAM_EVENT_FIELDS, type StreamEvent } from "@/server/interview/public";
+import { readStreamEvents } from "@/server/interview/stream";
 import { startInterview, submitAnswer, type ServiceDeps } from "@/server/interview/service";
 import { SttError, cleanTranscript, createGroqStt, isKnownHallucination, whisperPrompt, type SttClient, type SttResult } from "@/server/voice/stt";
-import { FakeLlm, INTRO_ANSWER, LONG_ANSWER, allKeys } from "./helpers";
+import { FakeLlm, INTRO_ANSWER, LONG_ANSWER, allKeys, brainReply } from "./helpers";
 
 const state = vi.hoisted(() => ({
   user: null as null | { id: string; email: string; emailVerified: boolean; consented: boolean },
   repo: null as unknown,
   llm: null as unknown,
   stt: null as unknown,
+  /** Work the routes defer with after(): run by flushAfter(). */
+  after: [] as (() => unknown)[],
 }));
 
-vi.mock("next/server", () => ({ after: () => {} }));
+vi.mock("next/server", () => ({ after: (fn: () => unknown) => void state.after.push(fn) }));
 vi.mock("next/navigation", () => ({ unstable_rethrow: () => {} }));
 vi.mock("@/server/auth/session", () => ({
   requireUser: async () => {
@@ -110,6 +113,7 @@ beforeEach(() => {
   state.llm = llm;
   state.stt = fakeStt().client;
   state.user = freshUser();
+  state.after = [];
   deps = { repo, llm: () => ({ client: llm, chatModel: "chat-model", scoreModel: "score-model" }), log: () => {} };
 });
 
@@ -238,8 +242,8 @@ describe("POST /api/interviews/:id/answer-audio", () => {
     const id = await atCore();
     let last = 0;
     let retryAfter: string | null = null;
-    for (let i = 0; i < 25; i++) {
-      // Invalid bodies still count: the limit is checked before any work.
+    for (let i = 0; i < 70; i++) {
+      // Invalid bodies still count: the per-request limit (sized for answer chunks) is checked before any work.
       const res = await audioPOST(
         new Request(`http://localhost/api/interviews/${id}/answer-audio`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }),
         ctx(id),
@@ -285,7 +289,7 @@ describe("POST /api/interviews/:id/answer-audio", () => {
     const r = await callAudio(id);
     expect(r.status).toBe(200);
     expect((await candidateTurns(id)).at(-1)!.text).toBe("");
-    expect(r.body.message.startsWith(reaskMessage("").trim())).toBe(true);
+    expect(r.body.message).toBe(DIDNT_CATCH[0]);
   });
 
   it("drops segments with a high no_speech_prob or a very low avg_logprob", async () => {
@@ -355,6 +359,138 @@ describe("POST /api/interviews/:id/answer-audio", () => {
     const raw = JSON.stringify(r.body);
     for (const h of HIDDEN_STRINGS) expect(raw).not.toContain(h);
     expect(raw).not.toMatch(/\b(transcript|score|rubric|flag|signal|evidence)s?\b/i);
+  });
+
+  it("whole answers (not chunks) keep the stricter answer limit", async () => {
+    const id = await atCore();
+    let last = 0;
+    for (let i = 0; i < 25 && last !== 429; i++) last = (await callAudio(id, { peakLevel: 0 })).status;
+    expect(last).toBe(429);
+  });
+});
+
+/** Read a streamed (NDJSON) reply, or the plain JSON body. */
+async function readReply(res: Response): Promise<{ streamed: boolean; events: StreamEvent[]; json: unknown }> {
+  if (!(res.headers.get("content-type") ?? "").startsWith(NDJSON)) return { streamed: false, events: [], json: await res.json() };
+  const events: StreamEvent[] = [];
+  for await (const e of readStreamEvents(res.body!)) events.push(e);
+  return { streamed: true, events, json: null };
+}
+
+const flushAfter = async () => {
+  const tasks = state.after.splice(0);
+  for (const t of tasks) await t();
+};
+
+describe("chunked voice answers (transcribed while the candidate talks)", () => {
+  const PIECES = ["I would cache the orders list,", "and then invalidate it on every write and", "keep the TTL short."];
+
+  it("chunks are transcribed and kept on the server; the final joins them in order through the normal pipeline", async () => {
+    const id = await atCore();
+    let n = 0;
+    const stt = fakeStt(() => sttReply(PIECES[n++]));
+    state.stt = stt.client;
+    const key = `voice-${crypto.randomUUID()}`;
+    const c0 = await callAudio(id, { key, extra: { part: "0" } });
+    const c1 = await callAudio(id, { key, extra: { part: "1" } });
+    expect(c0).toMatchObject({ status: 200, body: { received: true, tail: "trailing" } });
+    expect(c1.body).toEqual({ received: true, tail: "trailing" });
+    // Nothing is saved as an answer yet, and no reply is made.
+    expect((await candidateTurns(id)).filter((t) => t.idempotencyKey === key)).toHaveLength(0);
+    expect((await repo.listAnswerParts(id, key)).map((p) => p.part)).toEqual([0, 1]);
+    const final = await callAudio(id, { key, extra: { part: "2", final: "1", parts: "3" } });
+    expect(final.status).toBe(200);
+    expect(Object.keys(final.body).sort()).toEqual(["done", "interviewId", "message", "progress", "status"]);
+    expect((await candidateTurns(id)).at(-1)!.text).toBe(PIECES.join(" "));
+    expect(stt.calls).toHaveLength(3);
+    expect(await repo.listAnswerParts(id, key)).toEqual([]);
+    for (const r of [c0, c1, final]) for (const p of PIECES) expect(JSON.stringify(r.body)).not.toContain(p);
+  });
+
+  it("a final without audio (the last chunk was already sent) still answers", async () => {
+    const id = await atCore();
+    const key = `voice-${crypto.randomUUID()}`;
+    await callAudio(id, { key, extra: { part: "0" } });
+    const final = await callAudio(id, { key, audio: null, extra: { final: "1", parts: "1" } });
+    expect(final.status).toBe(200);
+    expect((await candidateTurns(id)).at(-1)!.text).toBe(TRANSCRIPT);
+  });
+
+  it("the tail hint says only how a chunk ended, never what was said", async () => {
+    const { tailOf } = await import("@/server/voice/answer-audio");
+    expect(tailOf("I used a queue and")).toBe("trailing");
+    expect(tailOf("So, um")).toBe("trailing");
+    expect(tailOf("It depends on the load...")).toBe("trailing");
+    expect(tailOf("That is how I would do it.")).toBe("complete");
+    expect(tailOf("")).toBe("none");
+    expect(tailOf("Should I assume one server?")).toBe("question");
+    expect(tailOf("Sorry, could you repeat that")).toBe("question");
+  });
+
+  it("someone else's interview: a chunk is refused without transcribing", async () => {
+    const id = await atCore();
+    state.user = freshUser();
+    const stt = fakeStt();
+    state.stt = stt.client;
+    expect((await callAudio(id, { extra: { part: "0" } })).status).toBe(404);
+    expect(stt.calls).toHaveLength(0);
+  });
+});
+
+describe("streamed replies (Accept: application/x-ndjson)", () => {
+  const streamed = (id: string, o?: Parameters<typeof audioRequest>[1]) => {
+    const req = audioRequest(id, o);
+    const headers = new Headers(req.headers);
+    headers.set("accept", NDJSON);
+    return audioPOST(new Request(req, { headers }), ctx(id));
+  };
+
+  it("voice: sentences stream first, then the turn; the joined sentences are the message", async () => {
+    const id = await atCore();
+    llm.queue("brain", brainReply({ decision: "probe_gap", say: "Okay. So what happens when the cache is cold?" }));
+    const r = await readReply(await streamed(id));
+    expect(r.streamed).toBe(true);
+    const says = r.events.filter((e) => e.type === "say").map((e) => (e as { text: string }).text);
+    expect(says).toEqual(["Okay.", "So what happens when the cache is cold?"]);
+    const turn = r.events.at(-1)!;
+    expect(turn.type).toBe("turn");
+    expect((turn as { turn: { message: string } }).turn.message).toBe(says.join(" "));
+    const allowed = new Set<string>([...CANDIDATE_RESPONSE_FIELDS, ...STREAM_EVENT_FIELDS]);
+    for (const e of r.events) for (const k of allKeys(e)) expect(allowed.has(k), k).toBe(true);
+    expect(JSON.stringify(r.events)).not.toContain(TRANSCRIPT);
+  });
+
+  it("text: the same stream; scoring runs after the response", async () => {
+    const id = await atCore();
+    const res = await textPOST(
+      new Request(`http://localhost/api/interviews/${id}/answer`, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: NDJSON },
+        body: JSON.stringify({ idempotencyKey: `text-${crypto.randomUUID()}`, text: LONG_ANSWER }),
+      }),
+      ctx(id),
+    );
+    const r = await readReply(res);
+    expect(r.streamed).toBe(true);
+    expect(r.events.at(-1)!.type).toBe("turn");
+    const scorerBefore = llm.count("scorer");
+    await flushAfter();
+    expect(llm.count("scorer")).toBe(scorerBefore + 1);
+  });
+
+  it("a failure before anything is spoken is a normal problem response", async () => {
+    const id = await atCore();
+    state.stt = fakeStt(new SttError("unavailable", 503)).client;
+    const res = await streamed(id);
+    expect(res.status).toBe(503);
+    expect(res.headers.get("content-type")).toContain("application/problem+json");
+  });
+
+  it("a chunk acknowledgement stays plain JSON even when streaming is asked for", async () => {
+    const id = await atCore();
+    const res = await streamed(id, { extra: { part: "0" } });
+    expect(res.headers.get("content-type")).toContain("application/json");
+    expect(await res.json()).toEqual({ received: true, tail: "complete" });
   });
 });
 

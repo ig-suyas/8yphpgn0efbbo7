@@ -63,11 +63,13 @@ export function createGroqClient(config: GroqConfig): GroqClient {
     if (req.temperature !== undefined) body.temperature = req.temperature;
     if (req.maxTokens !== undefined) body.max_completion_tokens = req.maxTokens;
     if (req.json) body.response_format = { type: "json_object" };
-    if (config.reasoningEffort) body.reasoning_effort = config.reasoningEffort;
+    const effort = reasoningEffortFor(req.model, config.reasoningEffort);
+    if (effort) body.reasoning_effort = effort;
     const payload = JSON.stringify(body);
 
     let lastError: LlmError | undefined;
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const retries = req.maxRetries ?? maxRetries;
+    for (let attempt = 0; attempt <= retries; attempt++) {
       if (req.signal?.aborted) throw new LlmError("aborted", "Request aborted", { attempts: attempt });
 
       const controller = new AbortController();
@@ -94,7 +96,7 @@ export function createGroqClient(config: GroqConfig): GroqClient {
         lastError = timedOut
           ? new LlmError("timeout", `Request timed out after ${timeoutMs}ms`, { attempts: attempt + 1 })
           : new LlmError("network", "Network error", { attempts: attempt + 1 });
-        if (attempt < maxRetries) {
+        if (attempt < retries) {
           await sleep(backoff(attempt), req.signal);
           continue;
         }
@@ -120,7 +122,7 @@ export function createGroqClient(config: GroqConfig): GroqClient {
           status: res.status,
           attempts: attempt + 1,
         });
-        if (!RETRYABLE_STATUS.has(res.status) || attempt >= maxRetries) throw err;
+        if (!RETRYABLE_STATUS.has(res.status) || attempt >= retries) throw err;
 
         const retryAfter = parseRetryAfter(res.headers.get("retry-after"));
         if (retryAfter !== undefined && retryAfter > maxRetryAfterMs) {
@@ -139,7 +141,132 @@ export function createGroqClient(config: GroqConfig): GroqClient {
     throw lastError ?? new LlmError("network", "Request failed");
   }
 
-  return { chat, models: { ...config.models } };
+  /**
+   * Streaming chat (server-sent events). Retries 408/429/5xx/network only before the response starts;
+   * once text is flowing, a broken stream throws (the caller falls back). JSON mode is never sent here:
+   * the provider buffers JSON-mode output, so the caller parses the JSON itself.
+   */
+  async function* stream(req: ChatRequest): AsyncGenerator<{ text: string }, Usage, void> {
+    const body: Record<string, unknown> = {
+      model: req.model,
+      messages: req.messages,
+      stream: true,
+      stream_options: { include_usage: true },
+    };
+    if (req.temperature !== undefined) body.temperature = req.temperature;
+    if (req.maxTokens !== undefined) body.max_completion_tokens = req.maxTokens;
+    const effort = reasoningEffortFor(req.model, config.reasoningEffort);
+    if (effort) body.reasoning_effort = effort;
+    const payload = JSON.stringify(body);
+
+    let res: Response | undefined;
+    let lastError: LlmError | undefined;
+    const controller = new AbortController();
+    const onAbort = () => controller.abort();
+    req.signal?.addEventListener("abort", onAbort, { once: true });
+    try {
+      const retries = req.maxRetries ?? maxRetries;
+      for (let attempt = 0; attempt <= retries && !res; attempt++) {
+        if (req.signal?.aborted) throw new LlmError("aborted", "Request aborted", { attempts: attempt });
+        let timedOut = false;
+        const timer = setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, timeoutMs);
+        try {
+          const r = await doFetch(`${base}/chat/completions`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", Accept: "text/event-stream" },
+            body: payload,
+            signal: controller.signal,
+          });
+          clearTimeout(timer);
+          if (r.ok && r.body) {
+            res = r;
+            break;
+          }
+          const text = await safeText(r);
+          const err = new LlmError("http", `HTTP ${r.status}: ${truncate(redact(text, apiKey), 300)}`, { status: r.status, attempts: attempt + 1 });
+          if (!RETRYABLE_STATUS.has(r.status) || attempt >= retries) throw err;
+          const retryAfter = parseRetryAfter(r.headers.get("retry-after"));
+          if (retryAfter !== undefined && retryAfter > maxRetryAfterMs) throw new LlmError("rate_limited", `Retry-After ${retryAfter}ms exceeds limit`, { status: r.status });
+          lastError = err;
+          await sleep(retryAfter ?? backoff(attempt), req.signal);
+        } catch (e) {
+          clearTimeout(timer);
+          if (e instanceof LlmError) throw e;
+          if (req.signal?.aborted) throw new LlmError("aborted", "Request aborted", { attempts: attempt + 1 });
+          lastError = timedOut
+            ? new LlmError("timeout", `Request timed out after ${timeoutMs}ms`, { attempts: attempt + 1 })
+            : new LlmError("network", "Network error", { attempts: attempt + 1 });
+          if (attempt >= retries) throw lastError;
+          await sleep(backoff(attempt), req.signal);
+        }
+      }
+      if (!res?.body) throw lastError ?? new LlmError("network", "Request failed");
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      let usage = zeroUsage();
+      let thinking = false;
+      for (;;) {
+        let chunk: ReadableStreamReadResult<Uint8Array>;
+        try {
+          chunk = await reader.read();
+        } catch {
+          throw new LlmError(req.signal?.aborted ? "aborted" : "network", "Stream interrupted");
+        }
+        if (chunk.done) break;
+        buf += decoder.decode(chunk.value, { stream: true });
+        let nl: number;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, nl).trim();
+          buf = buf.slice(nl + 1);
+          if (!line.startsWith("data:")) continue;
+          const data = line.slice(5).trim();
+          if (!data || data === "[DONE]") continue;
+          let json: {
+            choices?: { delta?: { content?: unknown } }[];
+            usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
+            x_groq?: { usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } };
+          };
+          try {
+            json = JSON.parse(data);
+          } catch {
+            continue;
+          }
+          const u = json.usage ?? json.x_groq?.usage;
+          if (u) {
+            const p = u.prompt_tokens ?? 0;
+            const c = u.completion_tokens ?? 0;
+            usage = { promptTokens: p, completionTokens: c, totalTokens: u.total_tokens ?? p + c };
+          }
+          // Only `content` is read; reasoning deltas are ignored on purpose. Inline <think> blocks are skipped.
+          let text = typeof json.choices?.[0]?.delta?.content === "string" ? (json.choices[0].delta!.content as string) : "";
+          if (!text) continue;
+          if (thinking || text.includes("<think>")) {
+            const open = text.indexOf("<think>");
+            if (open >= 0) {
+              thinking = true;
+              text = text.slice(0, open) + text.slice(open + 7);
+            }
+            const close = text.indexOf("</think>");
+            if (close >= 0) {
+              thinking = false;
+              text = text.slice(close + 8);
+            } else if (thinking) continue;
+          }
+          if (text) yield { text };
+        }
+      }
+      return usage;
+    } finally {
+      req.signal?.removeEventListener("abort", onAbort);
+    }
+  }
+
+  return { chat, stream, models: { ...config.models } };
 }
 
 function parseCompletion(json: unknown, attempts: number): ChatResponse {
@@ -158,6 +285,17 @@ function parseCompletion(json: unknown, attempts: number): ChatResponse {
     text: stripThinking(content),
     usage: { promptTokens, completionTokens, totalTokens: u.total_tokens ?? promptTokens + completionTokens },
   };
+}
+
+/**
+ * The provider's reasoning setting for a model: gpt-oss takes low/medium/high as given; Qwen 3 only
+ * knows "none" or "default", so "low" turns its thinking off. Other models get nothing.
+ */
+export function reasoningEffortFor(model: string, effort: GroqConfig["reasoningEffort"]): string | undefined {
+  if (!effort) return undefined;
+  if (/gpt-oss/i.test(model)) return effort;
+  if (/qwen3/i.test(model)) return effort === "low" ? "none" : "default";
+  return undefined;
 }
 
 /** Some providers inline reasoning as <think>...</think>; drop it. */

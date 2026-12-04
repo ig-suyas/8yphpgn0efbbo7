@@ -1,8 +1,9 @@
 "use client";
 // The answer area in voice mode. It never shows any text of what the candidate said: while they speak
 // there is only "Listening" and a soft level indicator; afterwards "Got it" and the thinking dots,
-// exactly as in typing mode. "Type instead" is always visible. Mic trouble is calm sage copy. The one
-// primary button always fits the moment (I'm done / Start answering / Send again / Try again), or is absent.
+// exactly as in typing mode. "Type instead" is always visible. Mic trouble is calm sage copy. There is
+// no "I'm done": the interviewer notices when the candidate has finished, like a person would. The one
+// primary button appears only when something needs the candidate (Send again / Try again).
 import { Keyboard, Mic, MicOff, Volume2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Arrow, Notice, primaryCta } from "@/components/candidate/chrome";
@@ -28,9 +29,8 @@ export interface VoiceDockProps {
   /** Short status for screen readers (state changes only, never speech content). */
   announcement?: string;
   thinkingDots: ReactNode;
-  onDone: () => void;
   onTypeInstead: () => void;
-  /** Open the mic and listen (after a problem, or to answer without waiting). */
+  /** Open the mic and listen again (after a mic problem). */
   onListen: () => void;
   /** Send the same recording again after a failed send. */
   onResend: () => void;
@@ -66,14 +66,8 @@ export function VoiceDock(p: VoiceDockProps) {
       <Status
         lead={<LevelMeter store={p.micLevel} value={p.micLevelValue} size="sm" />}
         title="Listening"
-        body="Take your time; pauses are fine. When you finish, stop talking for a moment or choose I'm done."
+        body="Take your time; pauses are fine."
       />
-    );
-    action = (
-      <button type="button" onClick={p.onDone} className={primaryCta}>
-        I&apos;m done
-        <Arrow />
-      </button>
     );
   } else if (failed) {
     body = <Status lead={<Mic aria-hidden size={18} strokeWidth={2} className="text-sage-ink" />} title="Not sent yet" body="Your interview is safe. Send that answer again, or type it instead." />;
@@ -95,12 +89,6 @@ export function VoiceDock(p: VoiceDockProps) {
     body = <Status lead={<Volume2 aria-hidden size={18} strokeWidth={2} className="text-sage-ink" />} title="The interviewer is speaking" body="Answer out loud when the question ends. To answer sooner, just start talking." />;
   } else {
     body = <Status lead={<Mic aria-hidden size={18} strokeWidth={2} className="text-sage-ink" />} title="Your turn" body="Answer out loud when you're ready." />;
-    action = (
-      <button type="button" onClick={p.onListen} className={primaryCta}>
-        Start answering
-        <Arrow />
-      </button>
-    );
   }
 
   return (

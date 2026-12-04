@@ -12,7 +12,7 @@ export interface BargeInOptions {
   echoShare: number;
 }
 
-export const DEFAULT_BARGE_IN: BargeInOptions = { level: VOICE_CONFIG.bargeInLevel, sustainMs: VOICE_CONFIG.bargeInMs, echoShare: 0.6 };
+export const DEFAULT_BARGE_IN: BargeInOptions = { level: VOICE_CONFIG.bargeInLevel, sustainMs: VOICE_CONFIG.bargeInMs, echoShare: VOICE_CONFIG.echoShare };
 
 export interface BargeInDetector {
   reset(): void;

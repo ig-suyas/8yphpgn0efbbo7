@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { loadBank } from "@/ai-screening";
 import * as messages from "@/server/interview/messages";
 import { VOICE_CONFIG } from "../config";
-import { VOICE_PHRASES, SOUND_CHECK_LINE, STILL_THERE_LINE } from "../phrases";
+import { BACKCHANNELS, JUMP_IN_LINE, ON_SCREEN_LINE, SOUND_CHECK_LINE, STILL_THERE_LINE, TAKE_YOUR_TIME_LINE, VOICE_PHRASES } from "../phrases";
 import { MAX_SEGMENT_CHARS, clipKey, findClip, normalizeSentence, splitSentences, type VoiceManifest } from "../text";
 
 describe("splitSentences", () => {
@@ -70,8 +70,12 @@ describe("normalizeSentence and clipKey", () => {
 });
 
 describe("voice config", () => {
-  it("holds the agreed tuning values", () => {
-    expect(VOICE_CONFIG.endSilenceMs).toBe(3000);
+  it("holds the agreed tuning values (adaptive end of turn, no fixed 3 s timeout)", () => {
+    expect("endSilenceMs" in VOICE_CONFIG).toBe(false);
+    expect(VOICE_CONFIG.turn.baseEndMs).toBe(1200);
+    expect(VOICE_CONFIG.turn.trailingEndMs).toBe(3500);
+    expect(VOICE_CONFIG.interruptFadeMs).toBe(50);
+    expect(VOICE_CONFIG.bargeInMs).toBeLessThanOrEqual(200);
     expect(VOICE_CONFIG.maxAnswerMs).toBe(180_000);
     expect(VOICE_CONFIG.maxUploadBytes).toBe(4 * 1024 * 1024);
     expect(VOICE_CONFIG.voice).toBe("af_heart");
@@ -104,23 +108,43 @@ describe("pre-generated clips (public/voice/manifest.json)", () => {
       messages.INTRO_FOLLOWUP_TEXT,
       messages.CLOSING_TEXT,
       messages.ENDED_TEXT,
-      ...messages.ACKS.flatMap((_, i) => [messages.closingMessage(i), messages.nextQuestionMessage(i, "")]),
+      messages.closingMessage(),
+      ...messages.ACKS.map((_, i) => messages.nextQuestionMessage(i, "")),
       messages.coreStartMessage(""),
       messages.wrapUpMessage(""),
       messages.repeatMessage(""),
       messages.momentMessage(""),
       messages.reaskMessage(""),
       messages.followUpFallbackMessage(""),
-      messages.clarifyFallbackMessage(""),
+      messages.clarifyFallbackMessage(),
+      ...messages.BRIDGES,
+      messages.CORE_START_BRIDGE,
+      messages.WRAP_UP_BRIDGE,
+      messages.CANDIDATE_QUESTIONS_TEXT,
+      messages.ANYTHING_ELSE_TEXT,
+      messages.MOMENT_TEXT,
+      ...messages.DIDNT_CATCH,
+      ...messages.REPHRASE_OPENERS,
+      messages.CLARIFY_FALLBACK_TEXT,
+      messages.BOUNDARY_TEXT,
+      messages.BOUNDARY_END_TEXT,
+      messages.PAUSE_END_TEXT,
+      messages.typedEmptyMessage(""),
     ];
     for (const t of texts) expect(await covered(t), t).toBe("ok");
   });
 
-  it("covers the voice lines (sound check, still there, one moment, ten acknowledgements)", async () => {
+  it("covers the voice lines (sound check, backchannels, take your time, still with me, jump in, fallback line)", async () => {
     for (const t of VOICE_PHRASES) expect(await covered(t), t).toBe("ok");
     expect(VOICE_PHRASES).toContain(SOUND_CHECK_LINE);
     expect(VOICE_PHRASES).toContain(STILL_THERE_LINE);
-    expect(messages.ACKS.length + VOICE_PHRASES.length - 3).toBe(10);
+    for (const t of [TAKE_YOUR_TIME_LINE, JUMP_IN_LINE, ON_SCREEN_LINE]) expect(VOICE_PHRASES).toContain(t);
+    expect(BACKCHANNELS.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it("was loudness-normalized and silence-trimmed at build time", () => {
+    const m = manifest as VoiceManifest & { processing?: string; speechText?: number };
+    expect(m.processing).toMatch(/lufs-16-peak-1-fade8-trim-limit/);
   });
 
   it("covers every bank question (resume templates are filled per candidate, so they are skipped)", async () => {

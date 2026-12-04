@@ -37,6 +37,10 @@ export const LIMITERS = {
   answer: new RateLimiter(30, 60_000),
   /** Voice answers (each is one speech-to-text call, then the same work as a text answer). */
   answerAudio: new RateLimiter(20, 60_000),
+  /** Chunks of a spoken answer, cut at pauses while the candidate talks (one speech-to-text call each). */
+  answerChunk: new RateLimiter(60, 60_000),
+  /** Leaving the call. */
+  leave: new RateLimiter(10, 60_000),
   /** Reads (GET current, also the keep-alive). */
   general: new RateLimiter(120, 60_000),
   /** Anonymous visit pings, per anon id, plus a global cap. */

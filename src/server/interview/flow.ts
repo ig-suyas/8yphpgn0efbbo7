@@ -14,7 +14,7 @@ export const BANK_CORE_QUESTIONS = 4;
 export const GENERATED_CORE_QUESTIONS = 4;
 /** An intro answer shorter than this gets (at most) one follow-up. */
 export const VAGUE_INTRO_WORDS = 20;
-/** Answers with fewer words than this get one re-ask per question. */
+/** Kept for reference: phase 4 re-asked answers under this many words; the brain now reads short answers. */
 export const MIN_ANSWER_WORDS = 3;
 /** Clarification requests are short; longer text is treated as an answer. */
 const MAX_CLARIFICATION_WORDS = 12;
@@ -79,10 +79,14 @@ export function isIdle(lastActivityAt: Date, now: Date, timing: Timing): boolean
 
 // ---------- Classification ----------
 
-export type AnswerClass = "repeat" | "moment" | "short" | "answer";
+/**
+ * repeat / moment: fixed repair paths. empty: nothing came through (an empty or garbled spoken answer,
+ * or an empty typed one). Everything else, however short, goes to the brain.
+ */
+export type AnswerClass = "repeat" | "moment" | "empty" | "answer";
 
 const REPEAT =
-  /\b(repeat|say (that|it) again|rephrase|reword|what was the question|what('| i)s the question|didn'?t (catch|hear|get|understand) (that|it|the question)|come again|pardon)\b/i;
+  /\b(repeat|say (that|it) again|rephrase|reword|what was the question|what('| i)s the question|didn'?t (catch|hear|get|understand) (that|it|the question)|come again|pardon)\b|^\W*(sorry|what|huh|pardon|excuse me)\W*$/i;
 const MOMENT =
   /\b(give me (a|one) (moment|minute|min|second|sec)|(one|a|just a) (moment|minute|min|second|sec)|let me think|need (a|some) (moment|minute|time|second)|hold on|bear with me|wait a (moment|minute|second|sec))\b/i;
 
@@ -96,7 +100,7 @@ export function classifyAnswer(text: string): AnswerClass {
     if (REPEAT.test(text)) return "repeat";
     if (MOMENT.test(text)) return "moment";
   }
-  if (words < MIN_ANSWER_WORDS) return "short";
+  if (words === 0 || !/[\p{L}\p{N}]/u.test(text)) return "empty";
   return "answer";
 }
 
@@ -106,19 +110,35 @@ export function classifyAnswer(text: string): AnswerClass {
 export {
   ACKS,
   acknowledgement,
+  BRIDGES,
+  bridge,
   INTRO_TEXT,
   INTRO_FOLLOWUP_TEXT,
+  CORE_START_BRIDGE,
   coreStartMessage,
   nextQuestionMessage,
+  WRAP_UP_BRIDGE,
   wrapUpMessage,
+  CANDIDATE_QUESTIONS_TEXT,
   CLOSING_TEXT,
   closingMessage,
   ENDED_TEXT,
-  repeatMessage,
+  MOMENT_TEXT,
   momentMessage,
+  DIDNT_CATCH,
+  didntCatchMessage,
+  typedEmptyMessage,
+  REPHRASE_OPENERS,
+  rephraseOpener,
+  repeatMessage,
   reaskMessage,
   followUpFallbackMessage,
+  CLARIFY_FALLBACK_TEXT,
   clarifyFallbackMessage,
+  BOUNDARY_TEXT,
+  ANYTHING_ELSE_TEXT,
+  BOUNDARY_END_TEXT,
+  PAUSE_END_TEXT,
 } from "./messages";
 
 // ---------- Core question selection ----------

@@ -117,7 +117,7 @@ export function initials(name: string | null | undefined, email: string): string
 /** Where an interview is, as data plus a short sentence. */
 export function progressInfo(args: {
   status: InterviewStatusKey;
-  stage: "intro" | "core";
+  stage: "intro" | "core" | "closing";
   currentIndex: number;
   total: number;
   round: QuestionSource | null;
@@ -143,6 +143,16 @@ export function progressInfo(args: {
       round: null,
       left: total,
       text: args.status === "in_progress" ? "In the introduction" : `Stopped in the introduction${total ? `, ${total} questions left` : ""}`,
+    };
+  }
+  if (args.stage === "closing") {
+    return {
+      stage: "core",
+      current: total,
+      total,
+      round: null,
+      left: 0,
+      text: args.status === "in_progress" ? "Taking the candidate's questions" : "Stopped while taking the candidate's questions",
     };
   }
   const current = Math.min(args.currentIndex + 1, Math.max(total, 1));

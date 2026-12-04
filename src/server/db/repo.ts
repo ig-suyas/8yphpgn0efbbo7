@@ -1,5 +1,6 @@
 // Drizzle implementation of the interview repository, plus user and visit writes. Server-side only.
 import { and, asc, eq, inArray, isNotNull, lt, ne, sql } from "drizzle-orm";
+import type { TurnMeta } from "@/server/interview/brain-state";
 import type { Level } from "@/ai-screening";
 import {
   ActiveInterviewExistsError,
@@ -7,6 +8,7 @@ import {
   type InterviewRepo,
   type NewInterview,
   type NewTurn,
+  type PlanWrite,
   type ReportWrite,
   type TurnIntegrityWrite,
   type TurnRecord,
@@ -14,10 +16,10 @@ import {
 } from "@/server/interview/repo";
 import { isUniqueViolation } from "@/server/http";
 import { getDb, type Db } from "./client";
-import { interviews, questionReports, turns, users, visits } from "./schema";
+import { answerParts, interviews, questionReports, turns, users, visits } from "./schema";
 
 type InterviewRow = typeof interviews.$inferSelect;
-const toInterview = (r: InterviewRow): InterviewRecord => ({ ...r, level: r.level as Level, memoryNotes: r.memoryNotes ?? {} });
+const toInterview = (r: InterviewRow): InterviewRecord => ({ ...r, level: r.level as Level, memoryNotes: r.memoryNotes ?? {}, brainState: r.brainState ?? null });
 
 /**
  * Columns the flow reads for a turn. The admin-only `signals` and `integrity` columns are
@@ -196,6 +198,62 @@ export class DrizzleInterviewRepo implements InterviewRepo {
       .where(and(eq(questionReports.interviewId, interviewId), eq(questionReports.questionId, questionId)))
       .limit(1);
     return row ?? null;
+  }
+
+  async setPlan(interviewId: string, plan: PlanWrite) {
+    const rows = await this.db
+      .update(interviews)
+      .set(plan)
+      .where(
+        and(
+          eq(interviews.id, interviewId),
+          eq(interviews.status, "in_progress"),
+          eq(interviews.stage, "intro"),
+          sql`jsonb_array_length(${interviews.questionIds}) = 0`,
+        ),
+      )
+      .returning({ id: interviews.id });
+    return rows.length > 0;
+  }
+
+  async mergeTurnMeta(turnId: string, patch: TurnMeta) {
+    await this.db
+      .update(turns)
+      .set({ meta: sql`coalesce(${turns.meta}, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb` })
+      .where(and(eq(turns.id, turnId), eq(turns.role, "interviewer")));
+  }
+
+  async listTurnMeta(interviewId: string) {
+    const rows = await this.db
+      .select({ turnId: turns.id, meta: turns.meta })
+      .from(turns)
+      .where(and(eq(turns.interviewId, interviewId), eq(turns.role, "interviewer"), isNotNull(turns.meta)))
+      .orderBy(asc(turns.seq));
+    return rows.map((r) => ({ turnId: r.turnId, meta: r.meta as TurnMeta }));
+  }
+
+  async putAnswerPart(interviewId: string, answerKey: string, part: number, text: string, now: Date) {
+    await this.db
+      .insert(answerParts)
+      .values({ interviewId, answerKey, part, text, createdAt: now })
+      .onConflictDoUpdate({ target: [answerParts.interviewId, answerParts.answerKey, answerParts.part], set: { text, createdAt: now } });
+  }
+
+  async listAnswerParts(interviewId: string, answerKey: string) {
+    return this.db
+      .select({ part: answerParts.part, text: answerParts.text })
+      .from(answerParts)
+      .where(and(eq(answerParts.interviewId, interviewId), eq(answerParts.answerKey, answerKey)))
+      .orderBy(asc(answerParts.part));
+  }
+
+  async deleteAnswerParts(interviewId: string, answerKey: string) {
+    await this.db.delete(answerParts).where(and(eq(answerParts.interviewId, interviewId), eq(answerParts.answerKey, answerKey)));
+  }
+
+  async deleteStaleAnswerParts(before: Date) {
+    const rows = await this.db.delete(answerParts).where(lt(answerParts.createdAt, before)).returning({ k: answerParts.answerKey });
+    return rows.length;
   }
 
   async listPendingReports(userId: string, limit: number) {

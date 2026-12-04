@@ -17,7 +17,9 @@ export interface KokoroClient {
   status(): ModelStatus;
   subscribe(listener: () => void): () => void;
   ready(): boolean;
-  synth(text: string, signal: AbortSignal): Promise<AudioBuffer>;
+  /** Resolves true once the model is ready; false if it failed or `ms` passed first. */
+  whenReady(ms: number): Promise<boolean>;
+  synth(text: string, o: { slow?: boolean }, signal: AbortSignal): Promise<AudioBuffer>;
   dispose(): void;
 }
 
@@ -31,6 +33,12 @@ export function createKokoroClient(engine: AudioEngine): KokoroClient {
   const set = (s: ModelStatus) => {
     status = s;
     listeners.forEach((l) => l());
+  };
+  const subscribe = (l: () => void) => {
+    listeners.add(l);
+    return () => {
+      listeners.delete(l);
+    };
   };
 
   return {
@@ -69,23 +77,45 @@ export function createKokoroClient(engine: AudioEngine): KokoroClient {
       };
       worker.onerror = () => set({ state: "failed", progress: 0 });
       const { repo, webgpuDtype, wasmDtype } = VOICE_CONFIG.model;
-      worker.postMessage({ type: "load", repo, webgpuDtype, wasmDtype, voice: VOICE_CONFIG.voice, speed: VOICE_CONFIG.speed });
+      worker.postMessage({ type: "load", repo, webgpuDtype, wasmDtype, voice: VOICE_CONFIG.voice, speed: VOICE_CONFIG.speed, slowSpeed: VOICE_CONFIG.slowSpeed });
     },
     status: () => status,
-    subscribe(l) {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
+    subscribe,
     ready: () => status.state === "ready",
-    synth(text, signal) {
+    whenReady(ms) {
+      if (status.state === "ready") return Promise.resolve(true);
+      if (status.state === "failed" || status.state === "idle") return Promise.resolve(false);
+      return new Promise<boolean>((resolve) => {
+        const t = setTimeout(() => {
+          off();
+          resolve(false);
+        }, ms);
+        const off = subscribe(() => {
+          if (status.state === "ready" || status.state === "failed") {
+            clearTimeout(t);
+            off();
+            resolve(status.state === "ready");
+          }
+        });
+      });
+    },
+    synth(text, o, signal) {
       if (!worker || status.state !== "ready") return Promise.reject(new Error("kokoro not ready"));
       const id = nextId++;
+      const w = worker;
       return new Promise<AudioBuffer>((resolve, reject) => {
         pending.set(id, { resolve, reject });
-        signal.addEventListener("abort", () => {
-          if (pending.delete(id)) reject(new Error("aborted"));
-        }, { once: true });
-        worker!.postMessage({ type: "speak", id, text });
+        signal.addEventListener(
+          "abort",
+          () => {
+            if (pending.delete(id)) {
+              w.postMessage({ type: "cancel", id });
+              reject(new Error("aborted"));
+            }
+          },
+          { once: true },
+        );
+        w.postMessage({ type: "speak", id, text, slow: !!o.slow });
       });
     },
     dispose() {

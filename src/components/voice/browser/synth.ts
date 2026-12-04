@@ -1,29 +1,53 @@
-// "Basic voice": the browser's own speechSynthesis, the last fallback. It cannot be routed through
-// Web Audio, so the stage gets no audioLevel while it speaks (the mouth follows the text rhythm).
+// The browser's own speechSynthesis: used only when Kokoro can never load on this device, and then for
+// the whole interview (one voice). Only a female English voice is used (closest to af_heart); with
+// none, the interview runs in text mode instead. It cannot be routed through Web Audio, so the stage
+// gets no audioLevel while it speaks.
+import { pickFemaleVoice } from "../logic/voice-session";
 
 export interface SynthSource {
+  /** A female English voice exists (voices may load late: call again after `voiceschanged`). */
   available(): boolean;
-  speak(sentence: string, signal: AbortSignal): Promise<void>;
+  speak(sentence: string, o: { slow?: boolean }, signal: AbortSignal): Promise<void>;
+}
+
+function supported(): boolean {
+  return typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
 }
 
 function pickVoice(): SpeechSynthesisVoice | null {
-  const voices = window.speechSynthesis.getVoices();
-  const en = voices.filter((v) => /^en(-|_|$)/i.test(v.lang));
-  return en.find((v) => v.default) ?? en.find((v) => /en-US/i.test(v.lang)) ?? en[0] ?? null;
+  if (!supported()) return null;
+  return pickFemaleVoice(window.speechSynthesis.getVoices());
+}
+
+/** Wait (briefly) for the browser's voice list, which some browsers fill in after page load. */
+export function loadBrowserVoices(ms = 1500): Promise<void> {
+  if (!supported() || window.speechSynthesis.getVoices().length) return Promise.resolve();
+  return new Promise((resolve) => {
+    const t = setTimeout(resolve, ms);
+    window.speechSynthesis.addEventListener(
+      "voiceschanged",
+      () => {
+        clearTimeout(t);
+        resolve();
+      },
+      { once: true },
+    );
+  });
 }
 
 export function createSynthSource(onPlaying?: (playing: boolean) => void): SynthSource {
   return {
-    available: () => typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined",
-    speak(sentence, signal) {
+    available: () => !!pickVoice(),
+    speak(sentence, o, signal) {
       return new Promise<void>((resolve) => {
         if (signal.aborted) return resolve();
+        const voice = pickVoice();
+        if (!voice) return resolve();
         const synth = window.speechSynthesis;
         const u = new SpeechSynthesisUtterance(sentence);
-        const voice = pickVoice();
-        if (voice) u.voice = voice;
-        u.lang = voice?.lang ?? "en-US";
-        u.rate = 1;
+        u.voice = voice;
+        u.lang = voice.lang;
+        u.rate = o.slow ? 0.9 : 1;
         let settled = false;
         const finish = () => {
           if (settled) return;

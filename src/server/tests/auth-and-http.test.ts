@@ -132,9 +132,14 @@ describe("visit sanitizing", () => {
 
 describe("answer classification", () => {
   it.each([
-    ["", "short"],
-    ["idk", "short"],
-    ["no idea", "short"],
+    // Empty or no letters: a gentle re-ask without the model. Short real answers go to the brain.
+    ["", "empty"],
+    ["  ...  ", "empty"],
+    ["idk", "answer"],
+    ["no idea", "answer"],
+    ["pardon?", "repeat"],
+    ["Sorry?", "repeat"],
+    ["what do you mean by idempotent", "answer"],
     ["Could you repeat the question?", "repeat"],
     ["sorry, what was the question", "repeat"],
     ["give me a moment", "moment"],

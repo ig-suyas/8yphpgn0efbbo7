@@ -15,5 +15,5 @@ export function getLlm(): LlmDeps {
     timeoutMs: 25_000,
     maxRetries: 2,
   });
-  return { client, chatModel: env.GROQ_MODEL_CHAT, scoreModel: env.GROQ_MODEL_SCORE };
+  return { client, chatModel: env.GROQ_MODEL_CHAT, scoreModel: env.GROQ_MODEL_SCORE, brainModel: env.GROQ_MODEL_BRAIN || env.GROQ_MODEL_CHAT };
 }

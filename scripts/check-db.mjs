@@ -6,7 +6,7 @@ import postgres from "postgres";
 
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 
-const TABLES = ["users", "visits", "interviews", "turns", "question_reports", "overrides", "admin_audit"];
+const TABLES = ["users", "visits", "interviews", "turns", "question_reports", "overrides", "admin_audit", "answer_parts"];
 
 if (!process.env.DATABASE_URL?.trim()) {
   console.log("FAIL connection: DATABASE_URL is empty");
@@ -79,6 +79,22 @@ try {
     failed = true;
   } else {
     console.log("OK   phase 5 columns and indexes present");
+  }
+
+  // Phase 8b (migration 0003): brain state, per-turn admin metadata, the closing stage.
+  const P8 = [
+    ["interviews", "brain_state"],
+    ["turns", "meta"],
+  ];
+  const missing8 = P8.filter(([t, c]) => !have.has(`${t}.${c}`));
+  const stage = await sql`
+    select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'interviews_stage_check'`;
+  const closing = stage.some((r) => String(r.def).includes("closing"));
+  if (missing8.length || !closing) {
+    console.log(`FAIL phase 8b: ${missing8.length} column(s) missing${closing ? "" : ", stage check lacks closing"} (run npm run db:migrate)`);
+    failed = true;
+  } else {
+    console.log("OK   phase 8b columns and closing stage present");
   }
 } catch (e) {
   console.log(`FAIL connection code=${e?.code ?? "unknown"}`);

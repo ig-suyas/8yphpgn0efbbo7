@@ -3,6 +3,7 @@
 import type { CandidateProfile, Level, Question, QuestionReport } from "@/ai-screening";
 import type { IntegritySignal, RawSignals } from "@/lib/integrity";
 import type { InterviewStage, InterviewStatus, ReportStatus, ResumeClaimsData, TurnKind, TurnRole } from "@/server/db/schema";
+import type { BrainState, TurnMeta } from "./brain-state";
 
 export type { InterviewStage, InterviewStatus, ReportStatus, ResumeClaimsData, TurnKind, TurnRole };
 
@@ -22,6 +23,8 @@ export interface InterviewRecord {
   generatedQuestions: Question[] | null;
   /** questionId -> hidden memory note. */
   memoryNotes: Record<string, string>;
+  /** Phase 8b: the brain's running state (admin-only). Null until the first brain turn. */
+  brainState: BrainState | null;
   startedAt: Date;
   finishedAt: Date | null;
   lastActivityAt: Date;
@@ -45,11 +48,26 @@ export interface TurnRecord {
   createdAt: Date;
 }
 
-export type NewTurn = Omit<TurnRecord, "id" | "seq" | "createdAt">;
+/** A turn to insert. `meta` (admin-only: why it was asked, timings) is only for interviewer turns. */
+export type NewTurn = Omit<TurnRecord, "id" | "seq" | "createdAt"> & { meta?: TurnMeta | null };
+
+/** Admin-only metadata of an interviewer turn. */
+export interface TurnMetaRecord {
+  turnId: string;
+  meta: TurnMeta;
+}
+
+/** Profile and core plan computed in the background during the intro. */
+export interface PlanWrite {
+  candidateProfile: CandidateProfile;
+  questionIds: string[];
+  generatedQuestions: Question[] | null;
+  resumeClaims: ResumeClaimsData | null;
+}
 
 export type NewInterview = Omit<
   InterviewRecord,
-  "startedAt" | "finishedAt" | "lastActivityAt" | "status" | "stage" | "candidateProfile" | "generatedQuestions" | "memoryNotes"
+  "startedAt" | "finishedAt" | "lastActivityAt" | "status" | "stage" | "candidateProfile" | "generatedQuestions" | "memoryNotes" | "brainState"
 > & {
   status: "in_progress";
   stage: "intro";
@@ -96,6 +114,7 @@ export interface StateUpdate {
   currentIndex?: number;
   followupsUsed?: number;
   finishedAt?: Date | null;
+  brainState?: BrainState | null;
 }
 
 export class ActiveInterviewExistsError extends Error {
@@ -150,4 +169,23 @@ export interface InterviewRepo {
   getReportStatus(interviewId: string, questionId: string): Promise<{ status: ReportStatus; attempts: number } | null>;
   /** Reports waiting for a retry, across the user's interviews, oldest first. */
   listPendingReports(userId: string, limit: number): Promise<PendingReport[]>;
+
+  // ---------- Phase 8b ----------
+
+  /**
+   * Store the background plan (profile + core questions) while the interview is still in the intro and
+   * has no plan yet. Returns false (and changes nothing) otherwise, so a late background job can never
+   * replace the questions of an interview that moved on.
+   */
+  setPlan(interviewId: string, plan: PlanWrite): Promise<boolean>;
+  /** Merge admin-only metadata into an interviewer turn (client latency arrives with the next answer). */
+  mergeTurnMeta(turnId: string, patch: TurnMeta): Promise<void>;
+  /** ADMIN-ONLY: metadata of the interviewer turns. Never used by scoring. */
+  listTurnMeta(interviewId: string): Promise<TurnMetaRecord[]>;
+  /** Speech-to-text of one chunk of a spoken answer (idempotent per part). */
+  putAnswerPart(interviewId: string, answerKey: string, part: number, text: string, now: Date): Promise<void>;
+  listAnswerParts(interviewId: string, answerKey: string): Promise<{ part: number; text: string }[]>;
+  deleteAnswerParts(interviewId: string, answerKey: string): Promise<void>;
+  /** Remove chunks of answers that were never finished. */
+  deleteStaleAnswerParts(before: Date): Promise<number>;
 }
