@@ -118,6 +118,8 @@ export interface ServiceDeps {
   /** Injected clock (tests). */
   now?: () => Date;
   newId?: () => string;
+  /** Usage guard, checked before a new interview starts; throws when today's budget is used up. */
+  assertCapacity?: () => Promise<void>;
   /** Logs short, content-free messages. Never receives candidate text. */
   log?: (message: string) => void;
   /** Pacing and idle limits; defaults to DEFAULT_TIMING. */
@@ -335,6 +337,8 @@ export async function startInterview(deps: ServiceDeps, userId: string, body: St
   if (existing && (await applyIdleRule(deps, existing)).status === "in_progress") {
     throw new HttpError(409, "active_interview", "You already have an interview in progress.", "Continue it from the interview page.");
   }
+  // After the active-interview check: an interview already under way is never stopped by the budget.
+  await deps.assertCapacity?.();
 
   const id = deps.newId?.() ?? randomUUID();
   const resumeText = (body.resumeText ?? "").trim();

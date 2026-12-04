@@ -2,8 +2,8 @@
 // Also the keep-alive while typing. An interview idle past INACTIVITY_LIMIT_MINUTES is ended here.
 import { candidateRoute } from "@/server/interview/routes";
 import { getCurrentInterview } from "@/server/interview/service";
-import { LIMITERS } from "@/server/rate-limit";
+import { LIMITS } from "@/server/rate-limit";
 
-export async function GET() {
-  return candidateRoute("interviews.current", LIMITERS.general, (deps, user) => getCurrentInterview(deps, user.id));
+export async function GET(req: Request) {
+  return candidateRoute(req, "interviews.current", LIMITS.general, (deps, user) => getCurrentInterview(deps, user.id));
 }

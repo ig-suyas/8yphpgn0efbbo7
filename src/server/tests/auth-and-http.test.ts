@@ -1,10 +1,10 @@
 // Admin check, session guard, problem details, rate limiting, visit sanitizing. Fake data only.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { isAdmin, parseAdminEmails } from "@/server/auth/admin";
 import { checkUser } from "@/server/auth/guard";
 import { HttpError, errorResponse, parseOr422, problem, readJson } from "@/server/http";
 import { AnswerBodySchema, StartBodySchema } from "@/server/interview/public";
-import { RateLimiter, enforceRateLimit } from "@/server/rate-limit";
+import { MemoryRateStore, checkRate, clientIp, enforceRateLimit, setRateStore, type RateRule } from "@/server/rate-limit";
 import { cleanPath, cleanReferrer, isAnonId } from "@/server/visits";
 import { classifyAnswer } from "@/server/interview/flow";
 
@@ -87,25 +87,69 @@ describe("input validation", () => {
 });
 
 describe("rate limit", () => {
-  it("allows up to the limit per key per window", () => {
-    let t = 0;
-    const rl = new RateLimiter(2, 1000, () => t);
-    expect(rl.hit("u1").ok).toBe(true);
-    expect(rl.hit("u1").ok).toBe(true);
-    expect(rl.hit("u1")).toEqual({ ok: false, retryAfterSec: 1 });
-    expect(rl.hit("u2").ok).toBe(true);
-    t = 1000;
-    expect(rl.hit("u1").ok).toBe(true);
+  const limit: RateRule = { name: "t", windowMs: 60_000, perUser: 2, perIp: 3 };
+
+  it("allows up to the limit per user per window", async () => {
+    setRateStore(new MemoryRateStore());
+    expect((await checkRate(limit, { user: "u1" }, "t", 0)).ok).toBe(true);
+    expect((await checkRate(limit, { user: "u1" }, "t", 1_000)).ok).toBe(true);
+    expect(await checkRate(limit, { user: "u1" }, "t", 59_000)).toEqual({ ok: false, retryAfterSec: 1 });
+    expect((await checkRate(limit, { user: "u2" }, "t", 59_000)).ok).toBe(true);
   });
 
-  it("throws a 429 with Retry-After", () => {
-    const rl = new RateLimiter(0, 60_000);
-    try {
-      enforceRateLimit(rl, "k");
-      expect.unreachable();
-    } catch (e) {
-      expect(e).toMatchObject({ status: 429, code: "rate_limited", headers: { "Retry-After": "60" } });
-    }
+  it("starts a fresh count when the window rolls over", async () => {
+    setRateStore(new MemoryRateStore());
+    for (let i = 0; i < 3; i++) await checkRate(limit, { user: "u1" }, "t", 59_999);
+    expect((await checkRate(limit, { user: "u1" }, "t", 59_999)).ok).toBe(false);
+    expect(await checkRate(limit, { user: "u1" }, "t", 60_000)).toEqual({ ok: true, retryAfterSec: 0 });
+  });
+
+  it("also limits one IP address across different users", async () => {
+    setRateStore(new MemoryRateStore());
+    for (const user of ["a", "b", "c"]) expect((await checkRate(limit, { user, ip: "203.0.113.7" }, "t", 0)).ok).toBe(true);
+    expect((await checkRate(limit, { user: "d", ip: "203.0.113.7" }, "t", 0)).ok).toBe(false);
+    expect((await checkRate(limit, { user: "d", ip: "203.0.113.8" }, "t", 0)).ok).toBe(true);
+  });
+
+  it("lets exactly one of two parallel requests through when one place is left", async () => {
+    setRateStore(new MemoryRateStore());
+    const one = { ...limit, perUser: 1 };
+    const results = await Promise.all([checkRate(one, { user: "u" }, "t", 0), checkRate(one, { user: "u" }, "t", 0)]);
+    expect(results.map((r) => r.ok).sort()).toEqual([false, true]);
+  });
+
+  it("throws a friendly 429 with Retry-After", async () => {
+    setRateStore(new MemoryRateStore());
+    await expect(enforceRateLimit({ ...limit, perUser: 0 }, { user: "k" }, "t", 0)).rejects.toMatchObject({
+      status: 429,
+      code: "rate_limited",
+      title: "Too many requests. Please wait a moment and try again.",
+      headers: { "Retry-After": "60" },
+    });
+  });
+
+  it("keeps counting in this instance when the shared store is down, and stores no raw identifiers", async () => {
+    const seen: string[] = [];
+    setRateStore({
+      increment: async (hits) => {
+        seen.push(...hits.map((h) => h.key));
+        throw new Error("connection refused");
+      },
+    });
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    const one = { ...limit, perUser: 1 };
+    expect((await checkRate(one, { user: "someone@example.test", ip: "203.0.113.9" }, "t", 0)).ok).toBe(true);
+    expect((await checkRate(one, { user: "someone@example.test", ip: "203.0.113.9" }, "t", 0)).ok).toBe(false);
+    expect(seen.join(" ")).not.toMatch(/someone|203\.0\.113/);
+    expect(quiet.mock.calls.flat().join(" ")).not.toMatch(/someone|203\.0\.113|refused/);
+    quiet.mockRestore();
+    setRateStore(new MemoryRateStore());
+  });
+
+  it("reads the client address from the platform headers", () => {
+    expect(clientIp(new Headers({ "x-forwarded-for": "198.51.100.4, 10.0.0.1" }))).toBe("198.51.100.4");
+    expect(clientIp(new Headers({ "x-real-ip": "198.51.100.5", "x-forwarded-for": "1.1.1.1" }))).toBe("198.51.100.5");
+    expect(clientIp(new Headers())).toBe("unknown");
   });
 });
 

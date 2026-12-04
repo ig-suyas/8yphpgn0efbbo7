@@ -7,7 +7,9 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    setupFiles: ["src/server/tests/setup.ts"],
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
-    exclude: ["**/node_modules/**", "**/*.live.test.ts"],
+    // Database tests need a real Postgres: they run with npm run test:db only.
+    exclude: ["**/node_modules/**", "**/*.live.test.ts", "**/*.db.test.ts"],
   },
 });

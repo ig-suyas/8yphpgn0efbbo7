@@ -6,6 +6,7 @@ import {
   bigint,
   boolean,
   check,
+  date,
   index,
   integer,
   jsonb,
@@ -280,6 +281,46 @@ export const adminAudit = pgTable(
     check("admin_audit_action_check", sql`${t.action} in (${inList(ADMIN_AUDIT_ACTIONS)})`),
     check("admin_audit_actor_lowercase", sql`${t.actorEmail} = lower(${t.actorEmail})`),
     check("admin_audit_target_length", sql`char_length(${t.target}) between 1 and 200`),
+  ],
+).enableRLS();
+
+/**
+ * Phase 9: fixed-window rate limit counters, shared by every server instance. The key is a keyed hash
+ * of the rule and the user id or IP address, so neither is stored. Expired rows are deleted.
+ */
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    key: text("key").notNull(),
+    windowStart: tz("window_start").notNull(),
+    count: integer("count").notNull().default(1),
+    expiresAt: tz("expires_at").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.key, t.windowStart] }),
+    index("rate_limits_expires_at_idx").on(t.expiresAt),
+    check("rate_limits_count_check", sql`${t.count} >= 1`),
+    check("rate_limits_key_length", sql`char_length(${t.key}) between 1 and 120`),
+  ],
+).enableRLS();
+
+/** Phase 9: provider usage per UTC day, read by the usage guard before a new interview starts. */
+export const dailyUsage = pgTable(
+  "daily_usage",
+  {
+    day: date("day", { mode: "string" }).primaryKey(),
+    llmCalls: integer("llm_calls").notNull().default(0),
+    promptTokens: bigint("prompt_tokens", { mode: "number" }).notNull().default(0),
+    completionTokens: bigint("completion_tokens", { mode: "number" }).notNull().default(0),
+    sttCalls: integer("stt_calls").notNull().default(0),
+    sttSeconds: integer("stt_seconds").notNull().default(0),
+    updatedAt: tz("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      "daily_usage_not_negative",
+      sql`${t.llmCalls} >= 0 and ${t.promptTokens} >= 0 and ${t.completionTokens} >= 0 and ${t.sttCalls} >= 0 and ${t.sttSeconds} >= 0`,
+    ),
   ],
 ).enableRLS();
 

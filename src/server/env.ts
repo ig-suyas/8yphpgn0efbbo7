@@ -7,6 +7,7 @@ const blank = <T extends z.ZodType>(schema: T) => z.preprocess((v) => (typeof v 
 const required = blank(z.string().min(1));
 const optionalText = blank(z.string().min(1).optional());
 const optionalMinutes = blank(z.coerce.number().positive().optional());
+const optionalCount = blank(z.coerce.number().int().nonnegative().optional());
 
 /** What the database, LLM and speech-to-text clients need. */
 const ServerEnvSchema = z.object({
@@ -30,6 +31,9 @@ export const StartupEnvSchema = ServerEnvSchema.extend({
   AUTH_GOOGLE_SECRET: required,
   AUTH_URL: blank(z.url().optional()),
   AUTH_TRUST_HOST: optionalText,
+  DAILY_TOKEN_BUDGET: optionalCount,
+  DAILY_LLM_CALL_BUDGET: optionalCount,
+  DAILY_STT_CALL_BUDGET: optionalCount,
   INACTIVITY_LIMIT_MINUTES: optionalMinutes,
   QUESTION_SOFT_LIMIT_MINUTES: optionalMinutes,
   NEXT_PUBLIC_INTERVIEWER_AVATAR: blank(z.enum(["on", "off"]).optional()),

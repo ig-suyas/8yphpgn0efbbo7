@@ -4,7 +4,7 @@
 import { notFound, unstable_rethrow } from "next/navigation";
 import type { AppSessionUser } from "@/server/auth/config";
 import { errorResponse, json, problem } from "@/server/http";
-import { RateLimiter } from "@/server/rate-limit";
+import { LIMITS, checkRate, clientIp, tooManyRequests, type RateRule } from "@/server/rate-limit";
 import { adminFrom, type AdminUser } from "./gate";
 
 export { adminFrom, adminGate, isDevPreviewPublic, ADMIN_PATH, DEV_PREVIEW_PATH, type AdminUser, type GateDecision } from "./gate";
@@ -41,22 +41,18 @@ export function isSameOrigin(req: Request): boolean {
   }
 }
 
-export const ADMIN_LIMITERS = {
-  read: new RateLimiter(120, 60_000),
-  write: new RateLimiter(30, 60_000),
-  export: new RateLimiter(10, 60_000),
-} as const;
+export const ADMIN_LIMITS = { read: LIMITS.adminRead, write: LIMITS.adminWrite, export: LIMITS.adminExport } as const;
 
 export const notFoundProblem = () => problem(404, "not_found", "Not found.");
 
 /**
- * Wrap an admin API handler: admin check (404 otherwise), same-origin check, per-user rate limit,
+ * Wrap an admin API handler: admin check (404 otherwise), same-origin check, rate limit by admin and IP,
  * problem-details errors without stack traces. A handler may return a Response or JSON data.
  */
 export async function adminRoute(
   req: Request,
   where: string,
-  limiter: RateLimiter,
+  limit: RateRule,
   handler: (admin: AdminUser) => Promise<Response | unknown>,
   get: SessionGetter = sessionUser,
 ): Promise<Response> {
@@ -64,12 +60,8 @@ export async function adminRoute(
     const admin = adminFrom(await get());
     if (!admin) return notFoundProblem();
     if (!isSameOrigin(req)) return problem(403, "cross_origin", "This request must come from the dashboard itself.");
-    const r = limiter.hit(`${where}:${admin.email}`);
-    if (!r.ok) {
-      return problem(429, "rate_limited", "Too many requests. Please wait a moment.", undefined, {
-        "Retry-After": String(r.retryAfterSec),
-      });
-    }
+    const rate = await checkRate(limit, { user: admin.email, ip: clientIp(req.headers) }, where);
+    if (!rate.ok) return errorResponse(tooManyRequests(rate.retryAfterSec), where);
     const out = await handler(admin);
     return out instanceof Response ? out : json(out);
   } catch (e) {

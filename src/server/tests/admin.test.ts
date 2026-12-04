@@ -21,13 +21,13 @@ import {
 } from "@/server/admin/service";
 import { parseAdminEmails } from "@/server/auth/admin";
 import { HttpError } from "@/server/http";
-import { RateLimiter } from "@/server/rate-limit";
 import type { InterviewRecord } from "@/server/interview/repo";
 import { CANDIDATE_RESPONSE_FIELDS } from "@/server/interview/public";
 import { submitAnswer } from "@/server/interview/service";
 import { LONG_ANSWER, allKeys, makeDeps, newKey, startCore } from "./helpers";
 
 const ADMIN = "admin@example.test";
+const limitOf = (n: number) => ({ name: `test-${n}`, windowMs: 3_600_000, perUser: n, perIp: n });
 const admins = parseAdminEmails(ADMIN);
 const adminUser = { id: "u-admin", email: "Admin@Example.test", emailVerified: true, consented: true, name: "Ada Admin" };
 const plainUser = { id: "u-1", email: "someone@example.test", emailVerified: true, consented: true };
@@ -177,25 +177,25 @@ describe("admin guard", () => {
     const ok = async () => ({ ok: true });
 
     for (const user of [null, plainUser]) {
-      const res = await adminRoute(req(), "t", new RateLimiter(10, 60_000), ok, async () => user);
+      const res = await adminRoute(req(), "t", limitOf(10), ok, async () => user);
       expect(res.status).toBe(404);
       expect(res.headers.get("content-type")).toContain("application/problem+json");
     }
-    const cross = await adminRoute(req("POST", { origin: "https://evil.example" }), "t", new RateLimiter(10, 60_000), ok, async () => adminUser);
+    const cross = await adminRoute(req("POST", { origin: "https://evil.example" }), "t", limitOf(10), ok, async () => adminUser);
     expect(cross.status).toBe(403);
-    const noOrigin = await adminRoute(req("POST"), "t", new RateLimiter(10, 60_000), ok, async () => adminUser);
+    const noOrigin = await adminRoute(req("POST"), "t", limitOf(10), ok, async () => adminUser);
     expect(noOrigin.status).toBe(403);
-    const same = await adminRoute(req("POST", { origin: "http://localhost:3000" }), "t", new RateLimiter(10, 60_000), ok, async () => adminUser);
+    const same = await adminRoute(req("POST", { origin: "http://localhost:3000" }), "t", limitOf(10), ok, async () => adminUser);
     expect(same.status).toBe(200);
 
-    const limiter = new RateLimiter(1, 60_000);
-    expect((await adminRoute(req(), "t", limiter, ok, async () => adminUser)).status).toBe(200);
-    const limited = await adminRoute(req(), "t", limiter, ok, async () => adminUser);
+    const limiter = { ...limitOf(1), name: "once" };
+    expect((await adminRoute(req(), "once", limiter, ok, async () => adminUser)).status).toBe(200);
+    const limited = await adminRoute(req(), "once", limiter, ok, async () => adminUser);
     expect(limited.status).toBe(429);
     expect(limited.headers.get("retry-after")).toBeTruthy();
 
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const boom = await adminRoute(req(), "t", new RateLimiter(10, 60_000), async () => {
+    const boom = await adminRoute(req(), "t", limitOf(10), async () => {
       throw new Error("secret detail at /src/file.ts:12");
     }, async () => adminUser);
     expect(boom.status).toBe(500);

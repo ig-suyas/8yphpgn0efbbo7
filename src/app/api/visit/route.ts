@@ -4,15 +4,15 @@ import { unstable_rethrow } from "next/navigation";
 import { NextResponse, type NextRequest } from "next/server";
 import { insertVisit } from "@/server/db/repo";
 import { HttpError, errorResponse, readJson } from "@/server/http";
-import { LIMITERS, enforceRateLimit } from "@/server/rate-limit";
+import { LIMITS, clientIp, enforceRateLimit } from "@/server/rate-limit";
 import { ANON_COOKIE, MAX_VISIT_BYTES, VisitBodySchema, cleanPath, cleanReferrer, isAnonId } from "@/server/visits";
 
 export async function POST(req: NextRequest) {
   try {
     const existing = req.cookies.get(ANON_COOKIE)?.value;
     const anonId = isAnonId(existing) ? existing : randomUUID();
-    enforceRateLimit(LIMITERS.visitGlobal, "all");
-    enforceRateLimit(LIMITERS.visit, anonId);
+    await enforceRateLimit(LIMITS.visitGlobal, { user: "all" });
+    await enforceRateLimit(LIMITS.visit, { user: anonId, ip: clientIp(req.headers) });
 
     const body = await readJson(req, VisitBodySchema, MAX_VISIT_BYTES);
     const path = cleanPath(body.path);

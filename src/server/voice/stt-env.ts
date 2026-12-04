@@ -1,11 +1,12 @@
 // Groq speech-to-text client from env, created once. Server-side only; the key never leaves the server.
 import { serverEnv } from "@/server/env";
+import { meterStt } from "@/server/usage";
 import { createGroqStt, type SttClient } from "./stt";
 
 let client: SttClient | undefined;
 
 export function getStt(): SttClient {
   const env = serverEnv();
-  client ??= createGroqStt({ baseUrl: env.GROQ_BASE_URL, apiKey: env.GROQ_API_KEY, model: env.GROQ_MODEL_STT });
+  client ??= meterStt(createGroqStt({ baseUrl: env.GROQ_BASE_URL, apiKey: env.GROQ_API_KEY, model: env.GROQ_MODEL_STT }));
   return client;
 }

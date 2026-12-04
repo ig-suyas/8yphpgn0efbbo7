@@ -6,7 +6,7 @@ import postgres from "postgres";
 
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 
-const TABLES = ["users", "visits", "interviews", "turns", "question_reports", "overrides", "admin_audit", "answer_parts"];
+const TABLES = ["users", "visits", "interviews", "turns", "question_reports", "overrides", "admin_audit", "answer_parts", "rate_limits", "daily_usage"];
 
 if (!process.env.DATABASE_URL?.trim()) {
   console.log("FAIL connection: DATABASE_URL is empty");

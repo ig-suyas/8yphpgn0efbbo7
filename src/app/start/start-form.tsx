@@ -43,6 +43,10 @@ export function StartForm({ tracks }: { tracks: TrackOption[] }) {
       router.push("/interview");
       return;
     }
+    if (r.problem.code === "at_capacity") {
+      router.push("/capacity");
+      return;
+    }
     setProblem(r.problem);
     busyRef.current = false;
     setBusy(false);

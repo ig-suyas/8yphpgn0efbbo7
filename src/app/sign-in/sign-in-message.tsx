@@ -8,7 +8,9 @@ export function SignInMessage() {
   if (!error) return null;
   return (
     <p role="status" className="mt-4 text-base text-ink-soft">
-      Sign-in didn&apos;t complete. Please try again with a Google account that has a verified email.
+      {error === "rate_limited"
+        ? "There have been many sign-in attempts from this network. Please wait a few minutes and try again."
+        : "Sign-in didn't complete. Please try again with a Google account that has a verified email."}
     </p>
   );
 }
