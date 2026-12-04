@@ -12,7 +12,27 @@ npm run db:check             # prints OK/FAIL only
 npm run dev
 ```
 
+## Run, test and QA
+
+| Command | Does | Needs |
+| --- | --- | --- |
+| `npm run dev` | Local dev server on http://localhost:3000 | `.env.local` |
+| `npm run build` then `npm start` | Production build and server | `.env.local` |
+| `npx tsc --noEmit` | Type check | |
+| `npm run lint` | ESLint | |
+| `npm test` | Unit and handler tests with fakes (no network, no database) | |
+| `npm run test:db` | Tests against the real database (rolled back, or cleaned up) | `DATABASE_URL`, migrations applied |
+| `npm run db:check` | Connection, tables with RLS on and 0 policies, expected columns | `DATABASE_URL` |
+| `npm run security:bundle` | Looks for server secrets in everything the browser can download | a build |
+| `npm run qa:smoke` | Browser smoke on the production build, **no screenshots**: headers and cookies; "Continue with Google" leaves for Google under the CSP, with and without scripts (the test browser cannot reach Google); pages at 1440/768/390 (no horizontal scroll, nothing cut off or overlapping, no console or CSP errors, contrast, touch targets, labels, keyboard focus); the sound check with a fake microphone and the in-browser voice. Starts its own server with a throwaway auth secret and fake users that it removes. `-- --only=security\|pages\|soundcheck` | a build, `DATABASE_URL`, `PW_EXECUTABLE` if Playwright's browser is missing |
+| `npm run size:js` | First-load JavaScript per page | a build |
+| `npm audit` | Dependency advisories | |
+
+`qa:admin`, `qa:candidate`, `qa:voice` and `qa:avatar` (below) take screenshots into `.qa/`.
+
 ### Environment variables (`.env.local`, never committed)
+
+`.env.example` lists every name with a comment. The server checks the required ones at startup and names any that are missing or invalid (never a value).
 
 | Variable | What it is |
 | --- | --- |
@@ -22,21 +42,25 @@ npm run dev
 | `AUTH_SECRET` | Random secret for Auth.js (generate with `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`) |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Google OAuth client (Web application). Redirect URI: `http://localhost:3000/api/auth/callback/google` |
 | `ADMIN_EMAILS` | Comma-separated, lowercase admin emails |
-| `ACCESS_CODE` | Not used yet (phase 9) |
+| `LLM_TIMEOUT_MS`, `LLM_MAX_RETRIES` | Optional: model call timeout (25000 ms) and retries (2) |
+| `STT_BASE_URL`, `STT_API_KEY` | Optional: speech-to-text from another provider than the models |
+| `DAILY_TOKEN_BUDGET`, `DAILY_LLM_CALL_BUDGET`, `DAILY_STT_CALL_BUDGET` | Daily usage guard per UTC day (250000 / 2000 / 2000; 0 turns one off) |
+| `AUTH_URL`, `AUTH_TRUST_HOST` | Production outside Vercel only; blank means unset |
+| `ACCESS_CODE` | Not read |
 | `NEXT_PUBLIC_INTERVIEWER_AVATAR` | `on` shows the 3D interviewer avatar in the interview room; `off` or unset keeps the orb (the default). Read at build time. |
 
 ## Database
 
 Supabase free Postgres, reached **only from the server** through the transaction pooler with Drizzle ORM and the `postgres` driver (`prepare: false`, which the transaction pooler requires). The Supabase client library, anon key, public API and Supabase Auth are not used. Every table has Row Level Security enabled with **no policies**, so Supabase's public API roles cannot read or write anything; the app connects as the table owner.
 
-Tables: `users`, `visits`, `interviews`, `turns`, `question_reports`, `overrides`. Schema: `src/server/db/schema.ts`.
+Tables: `users`, `visits`, `interviews`, `turns`, `answer_parts`, `question_reports`, `overrides`, `admin_audit`, `rate_limits`, `daily_usage`. Schema: `src/server/db/schema.ts`.
 
 ### Migrations
 
 ```bash
 npm run db:generate   # after editing src/server/db/schema.ts: writes a new SQL file to ./drizzle
 npm run db:migrate    # applies pending migrations in ./drizzle to DATABASE_URL
-npm run db:check      # connection + every table exists with RLS on and 0 policies + phase 4b/5 columns and indexes (OK/FAIL only)
+npm run db:check      # connection + every table with RLS on and 0 policies + expected columns, indexes and checks (OK/FAIL only)
 ```
 
 Review each generated SQL file before applying it, and commit it with the schema change. `db:migrate` uses the same pooler string with `prepare: false`.
@@ -48,7 +72,7 @@ Free Supabase projects pause after about a week without database activity. Resum
 - Auth.js v5 with Google only (scopes `openid email profile`), JWT sessions. The user row is upserted on sign-in.
 - Only Google accounts with a verified email can sign in. While the Google consent screen is in **Testing** mode, only the listed test users can sign in.
 - The sign-in page shows the demo notice. Continuing records `consent_at`.
-- Deny by default (`src/proxy.ts`): every route needs a signed-in, consented user, except `/sign-in`, `/api/auth/*`, `/api/visit` and static files. Route handlers check the session again on the server.
+- Deny by default (`src/proxy.ts`): every route needs a signed-in, consented user, except `/`, `/sign-in`, `/api/auth/*`, `/api/visit`, `/api/health` and static files. Anything that changes state must come from this site (Origin check). Route handlers check the session again on the server.
 - Admin = verified session email listed in `ADMIN_EMAILS` (case-insensitive), checked on the server on every admin page, API route and action. Anyone else (signed out included) gets a plain 404 on `/admin*` and `/api/admin/*`.
 
 ## Admin dashboard
@@ -57,19 +81,21 @@ Free Supabase projects pause after about a week without database activity. Resum
 | --- | --- |
 | `/admin` | Funnel (unique visitors, signed in, started, completed, abandoned, in progress) with conversion, daily trend, recent interviews. Range: 7 days, 30 days, all time. |
 | `/admin/candidates` | Search, filters, sort, pagination, CSV download of the filtered rows. Table on desktop, cards on tablet and phone. |
-| `/admin/candidates/:interviewId` | Score basis per question (rubric, criterion scores, rationale, evidence highlighted in the transcript), overrides (original kept), AI flags, integrity signals (never change scores), transcript by turn kind, profile, resume claims, memory notes, retry scoring, delete candidate data (typed email), print. |
+| `/admin/candidates/:interviewId` | Score basis per question (rubric, criterion scores, rationale, evidence highlighted in the transcript), overrides (original kept), AI flags, integrity signals (never change scores), transcript by turn kind, profile, resume claims, memory notes, retry scoring, export all candidate data (JSON), delete this interview or all candidate data (typed email), print. |
 
 | API (admin only, same-origin, rate limited, problem-details errors) | Does |
 | --- | --- |
 | `GET /api/admin/overview?range=7d\|30d\|all&sample=0\|1` | Funnel, trend, recent |
 | `GET /api/admin/candidates?q&status&track&level&sort&dir&page&pageSize&sample` | Page of candidates (page size max 100, stable order) |
 | `GET /api/admin/candidates/export?...` | CSV of the filtered rows (max 5000; formula injection neutralized); writes an audit row |
-| `GET /api/admin/interviews/:id` | Candidate detail |
-| `DELETE /api/admin/interviews/:id` | `{ confirmEmail }`; hard delete; audit row |
+| `GET /api/admin/interviews/:id` | Candidate detail; audit row |
+| `DELETE /api/admin/interviews/:id` | `{ confirmEmail }`; hard delete of one interview; audit row |
+| `GET /api/admin/candidates/:userId/export` | Everything stored about one person, as a JSON download; audit row |
+| `DELETE /api/admin/candidates/:userId` | `{ confirmEmail }`; removes the person: every interview, answers, signals, scores, overrides, profile and account; audit row |
 | `POST /api/admin/interviews/:id/overrides` | `{ questionId, criterion, newScore 0-4, reason }`; audit row |
 | `POST /api/admin/interviews/:id/retry` | `{ questionId }` for a pending or failed report; audit row |
 
-Every override, retry, delete and CSV export writes an `admin_audit` row (who, action, target, when).
+Every view of a candidate, override, retry, delete and export writes an `admin_audit` row (who, action, target, when). It holds ids only, no candidate personal data.
 
 Sample data (your own database only, never in a startup path): `npm run seed:demo` adds 12 invented candidates (`@example.test`, `is_demo = true`) with visits over 30 days; `npm run seed:demo:clear` removes only `is_demo` rows. The script reads `DATABASE_URL` from `.env.local` and refuses to run when `NODE_ENV=production`, `VERCEL` or `CI` is set. Sample rows carry a "Sample" chip and can be hidden in the UI.
 
@@ -87,7 +113,19 @@ Design preview without sign-in: `/dev/admin-preview?view=overview|empty|candidat
 
 There is no pause. The interview is continuous (30 to 45 minutes): a refresh resumes the same question; idle beyond `INACTIVITY_LIMIT_MINUTES` (default 15) marks it `abandoned` and the candidate sees "This session has ended. Thank you."
 
-Candidate responses contain only `interviewId`, `status`, `message` (the current interviewer message), `progress: { current, total }` (`current` is 0 during the intro) and `done`. Never scores, flags, rubric, key points, gap-check output, profile, memory notes, integrity signals or transcript history (enforced by strict zod schemas in `src/server/interview/public.ts`). Errors are `application/problem+json` without stack traces. Rate limits are per user and in memory (per server instance).
+Candidate responses contain only `interviewId`, `status`, `message` (the current interviewer message), `progress: { current, total }` (`current` is 0 during the intro) and `done`. Never scores, flags, rubric, key points, gap-check output, profile, memory notes, integrity signals or transcript history (enforced by strict zod schemas in `src/server/interview/public.ts`). Errors are `application/problem+json` without stack traces, with a `requestId` that is also in the `X-Request-Id` header and the log line.
+
+`GET /api/health` (public) answers `{"status":"ok","database":"ok"}`, or 503 `unavailable` / `unreachable`.
+
+## Security, limits and reliability
+
+- **Rate limits** per user and per IP, in Postgres (fixed windows, shared by all instances; keys are keyed hashes, so no id or address is stored). 429 with `Retry-After`. Table of limits: `src/server/rate-limit.ts`.
+- **Daily usage guard**: model and speech-to-text calls and tokens are counted per UTC day. With a budget used up, no new interview starts (`/capacity`); running ones continue.
+- **Untrusted text**: profile, resume and answers go to the model only inside data blocks, never in the system prompt; generated questions are validated in code; scores are computed in code.
+- **Headers**: CSP, `Permissions-Policy` (microphone and camera for this site only), HSTS in production and more: `src/lib/security-headers.ts`. Request bodies have byte limits; inputs are validated with zod.
+- **Logs**: one JSON line per event with the request id, never answers, transcripts, emails or tokens (`src/server/log.ts` also rewrites whatever the framework prints).
+- **Passing failures** (provider 429/5xx/timeouts, lost database connection): bounded retries with jitter, then a retryable 503 `one_moment`; the page waits and sends the same answer again, which is saved once.
+- **Another provider**: any OpenAI-compatible API is a change of `GROQ_BASE_URL`, `GROQ_API_KEY` and the model names; anything else implements `LlmClient` (`src/server/llm.ts`).
 
 Stages:
 1. **Intro** (not scored): the AI interviewer asks about the candidate's main stack and recent work, with at most one fixed follow-up if the answer is short. Then two hidden calls: `extractProfile` (stored in `interviews.candidate_profile`) and `planQuestions` (4 tailored questions stored in `interviews.generated_questions`, retried once, else bank questions).
@@ -104,7 +142,8 @@ Integrity signals (admin-only, advisory): per answer the page records time to an
 - `npm run build` – production build
 - `npm run lint` – ESLint
 - `npm test` – unit tests (vitest, no network, no database)
-- `npm run test:db` – admin repository tests against `DATABASE_URL` (each test in a rolled-back transaction)
+- `npm run test:db` – database tests against `DATABASE_URL` (admin queries, export and delete cascade, rate limits and usage counters)
+- `npm run security:bundle`, `npm run qa:smoke` – see Run, test and QA
 - `npm run seed:demo` / `seed:demo:clear` – sample admin data (see Admin dashboard)
 - `npm run db:explain` – EXPLAIN for the dashboard queries
 - `npm run qa:admin` – Playwright screenshots of the admin preview at 1440/1024/768/390 px into `.qa/admin/` plus DOM checks (needs `npm run dev`; set `PW_EXECUTABLE` if Playwright's own Chromium is not installed)

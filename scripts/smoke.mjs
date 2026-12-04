@@ -226,6 +226,39 @@ async function pageChecks(candidate, admin, interviewId) {
   }
 }
 
+/**
+ * "Continue with Google" must still leave for Google under the CSP, with scripts and as a plain form
+ * post. This uses its own browser in which Google's host resolves to a closed local port, so nothing
+ * from the browser reaches Google (redirects are not interceptable, hence the resolver rule).
+ */
+async function signInRedirect() {
+  const offline = await chromium.launch({ executablePath: process.env.PW_EXECUTABLE || undefined, args: ["--host-resolver-rules=MAP accounts.google.com 127.0.0.1:1"] });
+  try {
+    for (const javaScriptEnabled of [true, false]) {
+      const context = await offline.newContext({ javaScriptEnabled });
+      await context.route("**/api/visit", (route) => route.fulfill({ status: 204 }));
+      const page = await context.newPage();
+      const errors = watch(page);
+      const left = [];
+      page.on("request", (r) => r.url().startsWith("https://accounts.google.com/") && left.push(new URL(r.url()).pathname));
+      const label = `Continue with Google ${javaScriptEnabled ? "with" : "without"} scripts`;
+      try {
+        await page.goto(`${BASE}/sign-in`, { waitUntil: "networkidle", timeout: 45_000 });
+        await page.getByRole("button", { name: /Continue with Google/ }).click();
+        for (let i = 0; i < 100 && !left.length; i++) await page.waitForTimeout(300);
+        const blocked = errors.filter((e) => /Content Security Policy|form-action/i.test(e));
+        report(left.length > 0 && blocked.length === 0, `${label} leaves for Google's sign-in, allowed by the CSP`, blocked[0] ?? (left.length ? "" : errors.slice(0, 2).join(" | ")));
+      } catch (e) {
+        report(false, label, e.message.split("\n")[0].slice(0, 160));
+      } finally {
+        await context.close();
+      }
+    }
+  } finally {
+    await offline.close();
+  }
+}
+
 /** The interview room's sound check under the security headers: voice worker, WebAssembly, microphone. */
 async function soundCheck(candidate) {
   const context = await newContext(1440, candidate, { permissions: ["microphone"] });
@@ -307,7 +340,10 @@ try {
   });
   const interview = await started.json();
   report(started.status === 200, "a test session starts an interview", `${started.status}${interview.code ? ` ${interview.code}` : ""}`);
-  if (!only || only === "security") await securityChecks(candidate);
+  if (!only || only === "security") {
+    await securityChecks(candidate);
+    await signInRedirect();
+  }
   if (!only || only === "pages") await pageChecks(candidate, admin, interview.interviewId);
   if (!only || only === "soundcheck") await soundCheck(candidate);
 } catch (e) {
