@@ -115,7 +115,7 @@
         "A later piece of work where it showed"
       ],
       "followUps": [
-        "Was there any part you disagreed with? What did you do about it?",
+        "Was there any part you disagreed with, and what did you do about it?",
         "How has it affected the way you give feedback to others?"
       ],
       "maxFollowUps": 2
@@ -184,7 +184,7 @@
         "A lesson about agreeing scope"
       ],
       "followUps": [
-        "Was there a change you pushed back on? How did that go?",
+        "Was there a change you pushed back on, and how did that go?",
         "What did you build differently because you expected more changes?"
       ],
       "maxFollowUps": 2

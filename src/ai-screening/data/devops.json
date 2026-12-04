@@ -9,7 +9,7 @@
       "id": "ops-intern-001",
       "trackId": "devops",
       "level": "intern",
-      "text": "What changes when software moves from running on your own laptop to running on a server that other people rely on? What new things do you have to think about?",
+      "text": "What changes when software moves from your own laptop to a server that other people rely on?",
       "rubric": [
         { "criterion": "Differences", "description": "Identifies real differences such as environment, access and availability", "weight": 3 },
         { "criterion": "Responsibilities", "description": "Mentions keeping it running, secure and updated", "weight": 2 },
@@ -32,7 +32,7 @@
       "id": "ops-intern-002",
       "trackId": "devops",
       "level": "intern",
-      "text": "Why do teams keep setup scripts and configuration in version control alongside their code? What problems does that help with?",
+      "text": "What problems does it solve to keep setup scripts and configuration in version control alongside the code?",
       "rubric": [
         { "criterion": "History", "description": "Explains tracking who changed what and being able to go back", "weight": 2 },
         { "criterion": "Repeatability", "description": "Explains rebuilding the same setup consistently", "weight": 2 },

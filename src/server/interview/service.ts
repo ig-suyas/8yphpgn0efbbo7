@@ -46,6 +46,7 @@ import { splitSentences } from "@/lib/voice/text";
 import { HttpError } from "@/server/http";
 import {
   ANYTHING_ELSE_TEXT,
+  HIRING_TEAM_TEXT,
   BOUNDARY_END_TEXT,
   BOUNDARY_TEXT,
   BANK_CORE_QUESTIONS,
@@ -62,7 +63,7 @@ import {
   INTRO_TEXT,
   PAUSE_END_TEXT,
   VAGUE_INTRO_WORDS,
-  WRAP_UP_BRIDGE,
+  wrapUpBridge,
   bridge,
   classifyAnswer,
   didntCatchMessage,
@@ -812,9 +813,24 @@ function noteSignals(c: Ctx, res: BrainResult | null, comfortUsed: boolean, inde
     }
   }
   if (comfortUsed) c.state.lastComfortIndex = index;
+  if (out.signals.claim && index >= 0 && !c.state.claims.includes(qid)) c.state.claims.push(qid);
+  if (out.signals.nervous && index >= 0 && !c.state.nervous.includes(qid)) c.state.nervous.push(qid);
 }
 
 const FOLLOW_UPS = FOLLOW_UP_DECISIONS as readonly string[];
+
+/** A spoken answer this long is rambling (about a minute and a half of talk). */
+export const LONG_ANSWER_WORDS = 180;
+
+/**
+ * The simulation showed long answers running into the soft cap with no redirect. Spec 5.2: for a
+ * rambling answer, sum up in one short line and ask the one thing that matters.
+ */
+function longAnswerNote(c: Ctx, note: string): string {
+  const last = c.questionTurns.findLast((t) => t.role === "candidate");
+  if (!last || wordCount(last.text) < LONG_ANSWER_WORDS) return note;
+  return `${note} Their last answer was very long: if you follow up, use "redirect" (sum up their main point in a few words, then ask the one thing that matters).`;
+}
 
 // ---------- Intro ----------
 
@@ -904,13 +920,22 @@ async function coreStep(c: Ctx): Promise<Outcome> {
   if (fixed) return fixed;
 
   // Past the soft cap: wrap up politely after this answer and move on (no model call).
-  if (c.pace.softCap) return closeQuestion(c, WRAP_UP_BRIDGE, { decision: "wrap_up", reason: "The question ran long: moved on without more follow-ups.", source: "fixed" });
+  if (c.pace.softCap) return closeQuestion(c, wrapUpBridge(interview.currentIndex), { decision: "wrap_up", reason: "The question ran long: moved on without more follow-ups.", source: "fixed" });
 
   const index = interview.currentIndex;
   const used = interview.followupsUsed;
   const elapsedMs = c.now.getTime() - interview.startedAt.getTime();
   const qualities = c.state.qualities[question.id] ?? [];
-  const budget = followUpBudget({ elapsedMs, index, total: interview.questionIds.length, wrapUpAfterMs: timingOf(c.deps).wrapUpAfterMs, used, qualities });
+  const budget = followUpBudget({
+    elapsedMs,
+    index,
+    total: interview.questionIds.length,
+    wrapUpAfterMs: timingOf(c.deps).wrapUpAfterMs,
+    used,
+    qualities,
+    claim: c.state.claims.includes(question.id),
+    nervous: c.state.nervous.includes(question.id),
+  });
   const simplerUsed = c.questionTurns.some((t) => t.role === "interviewer" && t.kind === "reask");
   const canFollow = used < budget.budget;
   const comfort = comfortAllowed(c.state, index);
@@ -931,7 +956,7 @@ async function coreStep(c: Ctx): Promise<Outcome> {
     nextQuestion: next.text,
     used,
     budget: budget.budget,
-    note: budget.note,
+    note: longAnswerNote(c, budget.note),
     comfort,
   });
   const decision = decisionOf(res);
@@ -1033,15 +1058,24 @@ async function closingStep(c: Ctx): Promise<Outcome> {
     stage: "closing",
     questionText: prompt,
     allowed: canAnswer ? ["clarify", "boundary", "pause", "move_on"] : ["boundary", "pause", "move_on"],
-    nextQuestion: canAnswer ? "(the closing line, added automatically)" : "(the closing line, added automatically; answer nothing more)",
+    // The real closing line, so the bridge does not thank them twice (style guard).
+    nextQuestion: canAnswer ? `(after the candidate's questions) ${CLOSING_TEXT}` : `(now, answer nothing more) ${CLOSING_TEXT}`,
     used,
     budget: MAX_CANDIDATE_QUESTIONS,
-    note: canAnswer ? "Answer process questions briefly and honestly, then ask if there is anything else." : "Close now.",
+    note: canAnswer
+      ? "Answer process questions briefly and honestly, then ask if there is anything else."
+      : "Close now with move_on. If they asked something, the bridge says in a few words that the hiring team can answer that (never leave a question unacknowledged).",
   });
   const decision = decisionOf(res);
   const meta = brainMeta(res, "Closing");
   if (decision === "boundary" || decision === "pause") return boundaryOrPause(c, decision, meta);
-  if (decision === "clarify" && canAnswer && c.reply.sentences.length) {
+  if (decision === "clarify" && canAnswer) {
+    // It spoke for the company (made-up facts, dropped and stopped), or nothing it wrote survived: the honest fixed answer.
+    const madeUp = res?.dropped.some((d) => d.why === "speaks for the company") ?? false;
+    if (madeUp || !c.reply.sentences.length) {
+      c.reply.say(HIRING_TEAM_TEXT);
+      meta.source = "fallback";
+    }
     if (!c.reply.hasQuestion) c.reply.say(ANYTHING_ELSE_TEXT);
     return { kind: "clarification", questionId: CLOSING_QUESTION_ID, update: { followupsUsed: used + 1 }, meta, scoreAfter: false };
   }

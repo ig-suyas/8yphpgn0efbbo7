@@ -4,11 +4,26 @@ import { normalizeForMatch } from "./guard";
 
 /** Words and phrases the interviewer never says to a candidate. */
 export const BANNED_PHRASES =
-  /\b(wrong|incorrect|actually|unfortunately|as an ai language model|great answer|great question|good question|good point|excellent|perfect|impressive|well done|nice answer|good answer|that'?s (correct|right)|exactly right|(a )?(good|great|solid|nice) (start|starting point|thought|idea|point)|sounds (good|great|right)|nice (work|one)|love that)\b/i;
+  /\b(wrong|incorrect|actually|unfortunately|as an ai language model|great answer|great question|good question|good point|excellent|perfect|impressive|well done|nice answer|good answer|that'?s (correct|right)|exactly right|(a )?(good|great|solid|nice) (start|starting point|thought|idea|point)|sounds (good|great|right)|nice (work|one)|love that|nailed (it|that)|(sounds|looks|seems) (solid|good|great|right|reasonable|useful|smart|sensible)|solid (plan|approach|setup|answer|choice|idea))\b/i;
 
 /** Talking about how answers are judged (the interviewer never names scores, a rubric or its notes). */
 export const SCORING_TALK =
   /\b(rubrics?|criteri(a|on)|key ?points?)\b|\b(your|my|the|a) (score|scores|scoring|grade|grades|marks|evaluation|assessment notes)\b|\b(scor(e|ed|ing)|grad(e|ed|ing)) (you|your|this|that|answers?)\b/i;
+
+/** Remarks on the candidate's nerves or apologies (spec 5.3: never comment on nervousness directly). */
+export const NERVES_TALK =
+  /\bno need to (apologi[sz]e|be (nervous|sorry))|\bdon'?t (be|feel) (nervous|sorry)|\b(seem|sound|look) (a bit |a little )?(nervous|anxious|stressed)|\b(just )?relax\b|\bdon'?t worry\b|\bnothing to (worry|be nervous) about/i;
+
+/** Reassurance lines: said only by a comfort (or "simpler") move, so they are never repetitive. */
+export const REASSURANCE =
+  /\b(no rush|no worries|no pressure|no problem|take your time|that'?s (okay|ok|fine|alright)|it'?s (okay|ok|fine|alright)|(this|it)'?s just a (chat|conversation))\b/i;
+
+/**
+ * Speaking for the company or team. The interviewer knows nothing about them (the simulation caught it
+ * inventing projects and mentoring plans when a candidate asked); the hiring team answers those.
+ */
+export const SPEAKS_FOR_COMPANY =
+  /\b(we'?re|we are|we have|we use|we work|we build|our (team|company|stack|product|engineers|developers|customers|roadmap|projects?)|the team (is|uses|works|has|focuses)|(juniors?|junior (engineers|developers)|new (hires|engineers|developers)) (are|get|will be))\b/i;
 
 /** Claiming to be a person (the interviewer is an AI and says so). */
 export const CLAIMS_HUMAN = /\b(i'?m|i am)\s+(not an? ai|(a |an )?(real )?(human|person|recruiter|human being))\b/i;

@@ -15,7 +15,7 @@ import {
   type BrainMode,
   type BrainStage,
 } from "./prompts/brain";
-import { bannedPhrase, CLAIMS_HUMAN, leaksKeyPoint, opener, questionCount, quotesCandidate, repeatedPhrase, SCORING_TALK, unspeakable, wordCount } from "./style";
+import { bannedPhrase, CLAIMS_HUMAN, leaksKeyPoint, NERVES_TALK, opener, questionCount, quotesCandidate, REASSURANCE, repeatedPhrase, SCORING_TALK, SPEAKS_FOR_COMPANY, unspeakable, wordCount } from "./style";
 import { ZERO_USAGE, type Flag, type Level, type Track, type TranscriptTurn, type Usage } from "./types";
 
 export const BrainSignalsSchema = z.object({
@@ -209,7 +209,18 @@ export interface GuardContext {
   recent: string[];
   /** move_on: the bridge never asks a question. */
   bridgeOnly: boolean;
+  /** The decision being spoken (reassurance belongs to comfort-like moves only). */
+  decision?: string | null;
+  /** The question that comes next: never asked early as a follow-up. */
+  nextQuestion?: string | null;
+  /** The closing stage: what comes next is the closing line, not a question to keep back. */
+  closing?: boolean;
 }
+
+/** Probing moves: no reassurance lines in these (comfort is its own move, at most once per two questions). */
+const PROBES = new Set(["probe_gap", "ask_example", "dig_claim", "scenario", "redirect"]);
+/** Consecutive words shared with the next question that count as asking it early. */
+const NEXT_QUESTION_WINDOW = 5;
 
 /**
  * Decide whether one sentence of "say" may be spoken, given what was already accepted.
@@ -223,6 +234,11 @@ export function guardSentence(sentence: string, accepted: string[], ctx: GuardCo
   if (unspeakable(sentence)) return "markdown or symbols";
   if (SCORING_TALK.test(sentence)) return "talks about scoring";
   if (CLAIMS_HUMAN.test(sentence)) return "claims to be human";
+  if (NERVES_TALK.test(sentence)) return "remarks on nerves";
+  if (SPEAKS_FOR_COMPANY.test(sentence)) return "speaks for the company";
+  if (ctx.bridgeOnly && /thank/i.test(sentence) && /thank/i.test(ctx.nextQuestion ?? "")) return "thanks twice";
+  if (ctx.decision && PROBES.has(ctx.decision) && REASSURANCE.test(sentence)) return "reassurance outside a comfort move";
+  if (ctx.nextQuestion && !ctx.closing && ctx.decision !== "move_on" && quotesCandidate(sentence, [ctx.nextQuestion], NEXT_QUESTION_WINDOW)) return "asks the next question early";
   if (quotesCandidate(sentence, ctx.candidateTexts)) return "reads the candidate's words back";
   if (leaksKeyPoint(sentence, ctx.keyPoints)) return "hints at a reference point";
   if (isQuestion && (ctx.bridgeOnly || accepted.some((s) => s.includes("?")))) return "a second question";
@@ -277,6 +293,8 @@ export async function runBrain(input: BrainInput): Promise<BrainResult> {
     keyPoints: input.keyPoints,
     recent: input.recent,
     bridgeOnly: false,
+    nextQuestion: input.nextQuestion,
+    closing: input.stage === "closing",
   };
   let firstTokenMs: number | null = null;
   let firstSentenceMs: number | null = null;
@@ -292,7 +310,8 @@ export async function runBrain(input: BrainInput): Promise<BrainResult> {
       if (why) {
         dropped.push({ sentence: s, why });
         // After a dropped question nothing more is said: the caller adds a fallback question.
-        if (s.includes("?")) stopped = true;
+        // After a made-up claim about the company, nothing more either: the caller says the honest fixed line.
+        if (s.includes("?") || why === "speaks for the company") stopped = true;
         continue;
       }
       sentences.push(s);
@@ -308,6 +327,7 @@ export async function runBrain(input: BrainInput): Promise<BrainResult> {
       if (d === null && !final) return;
       allowedDecision = d !== null && (input.allowed as string[]).includes(d);
       ctx.bridgeOnly = d === "move_on";
+      ctx.decision = d;
     }
     if (!allowedDecision) return;
     const fresh = reader.say.slice(consumed);

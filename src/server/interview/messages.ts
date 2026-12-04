@@ -46,15 +46,25 @@ export function nextQuestionMessage(index: number, question: string, lead?: stri
   return `${lead ?? bridge(index)} ${question}`.trim();
 }
 
-/** Used when a question ran past its soft cap. Says nothing about time. */
-export const WRAP_UP_BRIDGE = "Let's leave that one there.";
+/** Used when a question ran past its soft cap. Says nothing about time. Varied (never the same line twice in a row). */
+export const WRAP_UP_BRIDGES = [
+  "Let's leave that one there.",
+  "I'll stop us there so we can cover the rest.",
+  "Let me pause you there and move us along.",
+  "That gives me enough on that one.",
+];
+export const WRAP_UP_BRIDGE = WRAP_UP_BRIDGES[0];
 
-export function wrapUpMessage(question: string): string {
-  return `${WRAP_UP_BRIDGE} ${question}`.trim();
+export function wrapUpBridge(n: number): string {
+  return WRAP_UP_BRIDGES[Math.abs(n) % WRAP_UP_BRIDGES.length];
+}
+
+export function wrapUpMessage(question: string, n = 0): string {
+  return `${wrapUpBridge(n)} ${question}`.trim();
 }
 
 /** After the last scored question: the candidate's turn to ask. */
-export const CANDIDATE_QUESTIONS_TEXT = "That's all my questions. Before we wrap up, is there anything you'd like to ask me?";
+export const CANDIDATE_QUESTIONS_TEXT = "That's all my questions. Is there anything you'd like to ask me?";
 
 export const CLOSING_TEXT = "Thanks for taking the time today. A person on the team will review this conversation and be in touch about next steps.";
 
@@ -85,8 +95,12 @@ export function typedEmptyMessage(prompt: string): string {
   return `No rush. ${prompt}`;
 }
 
-/** Spoken before a rephrased question ("can you repeat that?"), varied so it never repeats twice in a row. */
-export const REPHRASE_OPENERS = ["Sure, let me put it another way.", "Of course. Let me say it differently.", "Sure. Here it is a bit more simply.", "No problem, I'll rephrase."];
+/**
+ * Spoken before a rephrased question ("can you repeat that?"), varied so it never repeats twice in a row.
+ * Said before the model answers (no wait), so it promises nothing: if the model is unavailable the
+ * question itself follows, and "let me put it another way" would then be untrue (found by the simulation).
+ */
+export const REPHRASE_OPENERS = ["Sure.", "Of course.", "No problem.", "Sure thing."];
 
 export function rephraseOpener(n: number): string {
   return REPHRASE_OPENERS[Math.abs(n) % REPHRASE_OPENERS.length];
@@ -118,6 +132,9 @@ export const BOUNDARY_TEXT = "Let's keep this respectful.";
 
 /** After answering one of the candidate's questions in the closing. */
 export const ANYTHING_ELSE_TEXT = "Is there anything else you'd like to ask?";
+
+/** A question about the team, the company or the role that only the hiring team can answer. */
+export const HIRING_TEAM_TEXT = "I don't have details on that, but the hiring team can tell you more.";
 
 /** A second hostile turn ends the session calmly. */
 export const BOUNDARY_END_TEXT = "Let's end the conversation here. Thank you for your time.";

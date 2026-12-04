@@ -30,7 +30,7 @@ describe("interviewer prompt version and hash", () => {
       profile: "profile-v1 1c63b9f12bfe07ecca6ab31a2b030f7d86025403b498d962dd467a0883edd3f2",
       plan: "plan-v1 20402a123b8eadfc86888e8caef2d4b020b416c33b81ba06bb6d6868048d740c",
       memory: "memory-v1 fb0b264d38fb52fce53db22daaf606faed56dd75a7347c95939c52c5183eec17",
-      brain: "brain-v2 fb9e2cee505c7696b92ef688c024182f5319c77fd07fc46e2a9bb05ecea206a2",
+      brain: "brain-v4 80e234b2574d7c512c00e997630d3eca4ffc5e62ec6a5d4779a21431ea69b5ed",
     });
   });
 

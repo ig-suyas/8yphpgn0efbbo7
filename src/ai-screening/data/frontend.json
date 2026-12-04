@@ -124,7 +124,7 @@
       "id": "fe-junior-002",
       "trackId": "frontend",
       "level": "junior",
-      "text": "In a component-based interface, how do values passed in from a parent differ from state a component owns? How do you decide where a piece of state should live?",
+      "text": "In a component-based interface, how do you decide whether a value should come in from a parent or be state the component owns?",
       "rubric": [
         { "criterion": "Core distinction", "description": "Correctly explains who controls each kind of value and who may change it", "weight": 2 },
         { "criterion": "Placement reasoning", "description": "Gives a clear rule for placing state based on which parts need it", "weight": 3 },

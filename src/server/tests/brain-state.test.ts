@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   EMPTY_BRAIN_STATE,
   MAX_FOLLOW_UPS,
+  USUAL_FOLLOW_UPS,
   MIN_CORE_COVERAGE,
   adaptDifficulty,
   brainStateOf,
@@ -17,11 +18,17 @@ const MIN = 60_000;
 const base = { index: 2, total: 8, wrapUpAfterMs: 40 * MIN, used: 0, qualities: [] };
 
 describe("depth and time budget", () => {
-  it("allows at most three follow-ups on schedule", () => {
-    const b = followUpBudget({ ...base, elapsedMs: plannedEnd(2, 8, 40 * MIN) - 5 * MIN });
-    expect(b.budget).toBe(MAX_FOLLOW_UPS);
+  it("on schedule: two follow-ups usually, three only to dig into a specific claim", () => {
+    const early = plannedEnd(2, 8, 40 * MIN) - 5 * MIN;
+    const b = followUpBudget({ ...base, elapsedMs: early });
+    expect(b.budget).toBe(USUAL_FOLLOW_UPS);
+    expect(USUAL_FOLLOW_UPS).toBe(2);
+    expect(b.note).toBe("On schedule. Usually one follow-up is enough.");
+    expect(followUpBudget({ ...base, elapsedMs: early, claim: true }).budget).toBe(MAX_FOLLOW_UPS);
     expect(MAX_FOLLOW_UPS).toBe(3);
-    expect(b.note).toBe("On schedule.");
+    // Nervous on this question: one gentle follow-up, then move on (a claim still earns its digging).
+    expect(followUpBudget({ ...base, elapsedMs: early, nervous: true })).toMatchObject({ budget: 1, note: "They seem nervous here: one gentle follow-up at most, then move on." });
+    expect(followUpBudget({ ...base, elapsedMs: early, nervous: true, claim: true }).budget).toBe(MAX_FOLLOW_UPS);
   });
 
   it("running behind allows one more; far behind means move on", () => {

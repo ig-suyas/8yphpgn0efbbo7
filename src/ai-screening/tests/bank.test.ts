@@ -69,6 +69,12 @@ describe("question bank data", () => {
     }
   });
 
+  it("asks one question at a time: no question or follow-up has two question marks (spec 5.5)", () => {
+    for (const q of bank.questions) {
+      for (const t of [q.text, ...q.followUps]) expect((t.match(/\?/g) ?? []).length, `${q.id}: ${t}`).toBeLessThanOrEqual(1);
+    }
+  });
+
   it("never grades delivery: no accent, grammar, fluency or confidence in rubrics or key points", () => {
     for (const q of bank.questions) {
       const graded = [...q.keyPoints, ...q.rubric.flatMap((r) => [r.criterion, r.description])].join("\n");

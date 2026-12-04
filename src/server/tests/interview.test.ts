@@ -8,7 +8,9 @@ import { HttpError } from "@/server/http";
 import {
   BOUNDARY_END_TEXT,
   CANDIDATE_QUESTIONS_TEXT,
+  ANYTHING_ELSE_TEXT,
   CLOSING_TEXT,
+  HIRING_TEAM_TEXT,
   CORE_QUESTIONS,
   CORE_START_BRIDGE,
   DIDNT_CATCH,
@@ -20,6 +22,7 @@ import {
   PAUSE_END_TEXT,
   REPHRASE_OPENERS,
   WRAP_UP_BRIDGE,
+  WRAP_UP_BRIDGES,
   bridge,
   interleave,
   pickBankQuestions,
@@ -397,10 +400,21 @@ describe("core: the brain decides each move", () => {
     expect(await lastMeta(h, interviewId)).toMatchObject({ decision: "probe_gap", reason: "Probed the main gap.", quality: "partial", source: "brain" });
   });
 
-  it("at most 3 follow-ups on a question, then it moves on", async () => {
+  it("at most 2 follow-ups on a question without a claim, then it moves on", async () => {
     const h = makeDeps();
     const { interviewId } = await startCore(h.deps);
-    h.llm.queue("brain", probe("How would you test it?"), probe("Which part would fail first?"), probe("What would you log there?"), probe("And the retries?"));
+    h.llm.queue("brain", probe("How would you test it?"), probe("Which part would fail first?"), probe("What would you log there?"));
+    for (let i = 0; i < 2; i++) expect((await answer(h, interviewId)).progress.current).toBe(1);
+    expect((await answer(h, interviewId)).progress.current).toBe(2);
+    const prompt = h.llm.calls.filter((c) => c.kind === "brain").at(-1)!.req.messages[1].content;
+    expect(prompt).toMatch(/Allowed now: clarify, boundary, pause, move_on/);
+  });
+
+  it("a specific claim allows a third follow-up (never more than 3)", async () => {
+    const h = makeDeps();
+    const { interviewId } = await startCore(h.deps);
+    const claim = { signals: { claim: "cut p99 latency to 180 ms" } };
+    h.llm.queue("brain", probe("How did you measure it?", claim), probe("Which part would fail first?"), probe("What would you log there?"), probe("And the retries?"));
     for (let i = 0; i < 3; i++) expect((await answer(h, interviewId)).progress.current).toBe(1);
     expect((await answer(h, interviewId)).progress.current).toBe(2);
     const prompt = h.llm.calls.filter((c) => c.kind === "brain").at(-1)!.req.messages[1].content;
@@ -754,6 +768,30 @@ describe("LLM budget", () => {
   });
 });
 
+describe("rambling (found by the simulation)", () => {
+  it("a very long answer asks the brain to sum up and redirect", async () => {
+    const h = makeDeps();
+    const { interviewId } = await startCore(h.deps);
+    await answer(h, interviewId, Array.from({ length: 40 }, () => "so that reminds me of a project we had").join(" and "));
+    const prompt = h.llm.calls.filter((c) => c.kind === "brain").at(-1)!.req.messages[1].content;
+    expect(prompt).toContain('Their last answer was very long: if you follow up, use "redirect"');
+  });
+
+  it("the soft-cap wrap-up line varies from question to question", async () => {
+    const h = makeDeps();
+    const { interviewId } = await startCore(h.deps);
+    const leads: string[] = [];
+    for (let q = 0; q < 2; q++) {
+      h.llm.queue("brain", probe("How would you test it?"));
+      await answer(h, interviewId);
+      h.advance(6 * MIN);
+      leads.push((await answer(h, interviewId)).message);
+    }
+    expect(leads[0].startsWith(WRAP_UP_BRIDGES[0])).toBe(true);
+    expect(leads[1].startsWith(WRAP_UP_BRIDGES[1])).toBe(true);
+  });
+});
+
 describe("pacing and per-question soft cap (injected clock, never shown to the candidate)", () => {
   it("past the soft cap, the next answer wraps up politely and moves on (no model call on the reply path)", async () => {
     const h = makeDeps();
@@ -797,6 +835,22 @@ describe("pacing and per-question soft cap (injected clock, never shown to the c
     const r = await answer(h, interviewId, "No, thanks.");
     expect(r).toMatchObject({ done: true, status: "completed", message: CLOSING_TEXT });
     expect((await record(h, interviewId)).questionIds).toHaveLength(8);
+  });
+
+  it("a question about the team is never answered with made-up facts: the honest fixed line instead", async () => {
+    const h = makeDeps();
+    h.deps.timing = { questionSoftLimitMs: 60 * MIN };
+    const { interviewId } = await startCore(h.deps);
+    await answer(h, interviewId);
+    h.advance(41 * MIN);
+    await h.repo.touch(interviewId, h.deps.now!());
+    await toClosing(h, interviewId);
+    h.llm.queue("brain", brainReply({ decision: "clarify", quality: "question", say: "We're building a new dashboard, and juniors are paired with a mentor. Anything else?" }));
+    const r = await answer(h, interviewId, "What is the team working on right now?");
+    expect(r.message).toBe(`${HIRING_TEAM_TEXT} ${ANYTHING_ELSE_TEXT}`);
+    expect(await lastMeta(h, interviewId)).toMatchObject({ decision: "clarify", source: "fallback" });
+    // The brain was shown the real closing line (so a bridge never thanks twice).
+    expect(h.llm.calls.filter((c) => c.kind === "brain").at(-1)!.req.messages[1].content).toContain(CLOSING_TEXT);
   });
 
   it("at 45 minutes the interview closes after the candidate's next reply, whatever it is", async () => {

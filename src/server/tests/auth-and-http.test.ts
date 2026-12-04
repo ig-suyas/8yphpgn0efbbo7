@@ -147,6 +147,10 @@ describe("answer classification", () => {
     ["let me think", "moment"],
     ["I don't know this one", "answer"],
     ["I would repeat the request with exponential backoff and a jitter so retries do not pile up together.", "answer"],
+    // Found by the simulation: a longer, polite repeat request is still a repeat.
+    ["Um, could you please repeat that part about the serializers and viewsets? I want to be sure I understand your question.", "repeat"],
+    ["Would you say it again? I missed the middle part about paging through the orders list, sorry.", "repeat"],
+    ["Could you repeat the whole job if it fails halfway, or would you rather resume it from where it stopped?", "answer"],
   ])("%j -> %s", (text, expected) => {
     expect(classifyAnswer(text)).toBe(expected);
   });

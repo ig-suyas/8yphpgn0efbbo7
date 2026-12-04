@@ -29,6 +29,10 @@ export interface BrainState {
   skipped: string[];
   /** Advisory notes for the admin panel. They never change scores. */
   notes: BrainNote[];
+  /** Question ids where the candidate made a specific claim worth digging into (allows a third follow-up). */
+  claims: string[];
+  /** Question ids where nervousness cues were noticed (one follow-up there, then move on gently). */
+  nervous: string[];
 }
 
 export const EMPTY_BRAIN_STATE: BrainState = Object.freeze({
@@ -39,6 +43,8 @@ export const EMPTY_BRAIN_STATE: BrainState = Object.freeze({
   repairs: 0,
   skipped: [],
   notes: [],
+  claims: [],
+  nervous: [],
 }) as BrainState;
 
 export const brainStateOf = (s: BrainState | null | undefined): BrainState => ({
@@ -47,6 +53,8 @@ export const brainStateOf = (s: BrainState | null | undefined): BrainState => ({
   qualities: { ...(s?.qualities ?? {}) },
   skipped: [...(s?.skipped ?? [])],
   notes: [...(s?.notes ?? [])],
+  claims: [...(s?.claims ?? [])],
+  nervous: [...(s?.nervous ?? [])],
 });
 
 /** Client-measured latency of one interviewer reply (advisory, admin-only). */
@@ -103,8 +111,12 @@ export interface TurnMeta {
 
 // ---------- Budgets ----------
 
-/** Most follow-ups on one question. */
+/** Most follow-ups on one question (the third only to dig into a specific claim). */
 export const MAX_FOLLOW_UPS = 3;
+/** Follow-ups on a question without a claim worth digging into: a real interviewer rarely needs more. */
+export const USUAL_FOLLOW_UPS = 2;
+/** Follow-ups when the candidate shows nervousness on this question (spec 5.3: lower the stakes). */
+export const NERVOUS_FOLLOW_UPS = 1;
 /** At least this many core questions are asked before the time budget may skip a tailored one. */
 export const MIN_CORE_COVERAGE = 6;
 /** Planned length of the intro and the closing (for the schedule). */
@@ -122,6 +134,10 @@ export interface BudgetInput {
   used: number;
   /** Answer qualities on this question so far. */
   qualities: AnswerQuality[];
+  /** The candidate made a specific claim on this question (a project, a number, a decision). */
+  claim?: boolean;
+  /** Nervousness cues were noticed on this question. */
+  nervous?: boolean;
 }
 
 export interface Budget {
@@ -145,8 +161,12 @@ export function followUpBudget(b: BudgetInput): Budget {
   }
   const per = Math.max(60_000, (b.wrapUpAfterMs - INTRO_MS - CLOSING_MS) / Math.max(1, b.total));
   const behindMs = b.elapsedMs - plannedEnd(b.index, b.total, b.wrapUpAfterMs);
-  let budget = MAX_FOLLOW_UPS;
-  let note = "On schedule.";
+  let budget = b.claim ? MAX_FOLLOW_UPS : USUAL_FOLLOW_UPS;
+  let note = b.claim ? "On schedule. A specific claim came up: digging into it is worth a follow-up." : "On schedule. Usually one follow-up is enough.";
+  if (b.nervous && !b.claim) {
+    budget = NERVOUS_FOLLOW_UPS;
+    note = "They seem nervous here: one gentle follow-up at most, then move on.";
+  }
   if (behindMs > per) {
     budget = 0;
     note = "Out of time for this question: move_on.";

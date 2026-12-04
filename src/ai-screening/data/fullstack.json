@@ -162,7 +162,7 @@
         "A proxy on the same origin is another option"
       ],
       "followUps": [
-        "Does this restriction stop an attacker from calling your API? Why or why not?",
+        "Does this restriction stop an attacker from calling your API directly, and why?",
         "How would the setup differ between local development and production?"
       ],
       "maxFollowUps": 2

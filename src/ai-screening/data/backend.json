@@ -31,7 +31,7 @@
       "id": "be-intern-002",
       "trackId": "backend",
       "level": "intern",
-      "text": "What is a database index and why can it make reading data faster? Is there any cost to adding one?",
+      "text": "What is a database index, and what does it cost you in exchange for faster reads?",
       "rubric": [
         { "criterion": "Concept", "description": "Explains an index as an extra structure that helps find rows without reading everything", "weight": 3 },
         { "criterion": "Cost", "description": "Identifies the storage and write overhead", "weight": 2 },
@@ -45,7 +45,7 @@
         "A comparison with the index of a book is a reasonable way to explain it"
       ],
       "followUps": [
-        "Would an index help on a column that only holds yes or no? Why?",
+        "Would an index help on a column that only holds yes or no, and why?",
         "How could you check whether a query is actually using an index?"
       ],
       "maxFollowUps": 2
@@ -138,7 +138,7 @@
       ],
       "followUps": [
         "Two people try to buy the last item at the same moment. What stops both succeeding?",
-        "Should sending a confirmation email be inside the transaction? Why?"
+        "Should sending a confirmation email be inside the transaction, and why?"
       ],
       "maxFollowUps": 2
     },
@@ -161,7 +161,7 @@
       ],
       "followUps": [
         "When might fetching in two queries be better than one large join?",
-        "Would adding a cache be a good first response? Why or why not?"
+        "Would adding a cache be a good first response here, and why?"
       ],
       "maxFollowUps": 2
     },
@@ -169,7 +169,7 @@
       "id": "be-junior-004",
       "trackId": "backend",
       "level": "junior",
-      "text": "How would you check incoming data on an API and reject what is wrong? What should the error response tell the caller, and what should it keep to itself?",
+      "text": "How would you check incoming data on an API, and what should the error response tell the caller when you reject it?",
       "rubric": [
         { "criterion": "Validation approach", "description": "Checks shape, types, ranges and business rules at the boundary", "weight": 3 },
         { "criterion": "Error design", "description": "Gives callers consistent, actionable information with suitable status codes", "weight": 2 },

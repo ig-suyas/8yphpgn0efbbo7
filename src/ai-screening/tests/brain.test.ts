@@ -144,6 +144,40 @@ describe("brain: style guard (spec section 7)", () => {
     expect(guardSentence("Yes, I'm an AI interviewer.", [], ctx())).toBeNull();
   });
 
+  it("drops praise in disguise found by the simulation", () => {
+    for (const s of ["That sounds like a solid plan.", "That memoization setup sounds solid.", "You nailed it."]) {
+      expect(guardSentence(s, [], ctx())).toMatch(/banned phrase/);
+    }
+    expect(guardSentence("What would a SOLID design change here?", [], ctx())).toBeNull();
+  });
+
+  it("never remarks on nerves; reassurance only outside probing moves", () => {
+    for (const s of ["No need to apologize.", "Don't worry, you're fine.", "You seem a bit nervous.", "Just relax."]) {
+      expect(guardSentence(s, [], ctx({ decision: "comfort" }))).toBe("remarks on nerves");
+    }
+    expect(guardSentence("No worries at all.", [], ctx({ decision: "probe_gap" }))).toBe("reassurance outside a comfort move");
+    expect(guardSentence("No rush, this is just a chat.", [], ctx({ decision: "comfort" }))).toBeNull();
+    expect(guardSentence("That's okay.", [], ctx({ decision: "simpler" }))).toBeNull();
+    expect(guardSentence("No problem, let's move on.", [], ctx({ decision: "move_on", bridgeOnly: true }))).toBeNull();
+  });
+
+  it("never speaks for the company or thanks twice at the close", () => {
+    for (const s of ["We're building a new dashboard in React.", "Junior engineers are paired with a senior mentor.", "Our team uses Go."]) {
+      expect(guardSentence(s, [], ctx({ decision: "clarify" }))).toBe("speaks for the company");
+    }
+    expect(guardSentence("Thank you for your time.", [], ctx({ decision: "move_on", bridgeOnly: true, nextQuestion: "Thanks for taking the time today." }))).toBe("thanks twice");
+    expect(guardSentence("Glad you asked.", [], ctx({ decision: "move_on", bridgeOnly: true, nextQuestion: "Thanks for taking the time today." }))).toBeNull();
+    expect(guardSentence("That sounds useful.", [], ctx())).toMatch(/banned phrase/);
+  });
+
+  it("never asks the next question early as a follow-up", () => {
+    const nextQuestion = "A search box sends a request on every keystroke, and sometimes the results belong to an older query.";
+    expect(guardSentence("Say a search box sends a request on every keystroke, what breaks?", [], ctx({ decision: "scenario", nextQuestion }))).toBe(
+      "asks the next question early",
+    );
+    expect(guardSentence("What happens when two people add the same item at once?", [], ctx({ decision: "scenario", nextQuestion }))).toBeNull();
+  });
+
   it("never reads the candidate's words back or hints at a reference point", () => {
     const answer = "we kept every order in one giant table and never added any index to it";
     expect(guardSentence("So you kept every order in one giant table and never added any index?", [], ctx({ candidateTexts: [answer] }))).toBe(

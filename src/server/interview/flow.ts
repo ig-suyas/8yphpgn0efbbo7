@@ -90,6 +90,10 @@ const REPEAT =
 const MOMENT =
   /\b(give me (a|one) (moment|minute|min|second|sec)|(one|a|just a) (moment|minute|min|second|sec)|let me think|need (a|some) (moment|minute|time|second)|hold on|bear with me|wait a (moment|minute|second|sec))\b/i;
 
+/** A request to hear the question again, inside a longer sentence. */
+const POLITE_REPEAT = /\b(could|can|would) you (please )?((repeat|say) (that|it|this|the question)\b|rephrase\b)/i;
+const MAX_POLITE_REPEAT_WORDS = 30;
+
 export function wordCount(text: string): number {
   return text.trim().split(/\s+/).filter(Boolean).length;
 }
@@ -100,6 +104,9 @@ export function classifyAnswer(text: string): AnswerClass {
     if (REPEAT.test(text)) return "repeat";
     if (MOMENT.test(text)) return "moment";
   }
+  // A longer, polite request to hear it again ("Um, could you please repeat that part about the
+  // serializers? I want to be sure I understand."): still a repeat when it asks, not an answer.
+  if (words > MAX_CLARIFICATION_WORDS && words <= MAX_POLITE_REPEAT_WORDS && text.includes("?") && POLITE_REPEAT.test(text)) return "repeat";
   if (words === 0 || !/[\p{L}\p{N}]/u.test(text)) return "empty";
   return "answer";
 }
@@ -118,6 +125,8 @@ export {
   coreStartMessage,
   nextQuestionMessage,
   WRAP_UP_BRIDGE,
+  WRAP_UP_BRIDGES,
+  wrapUpBridge,
   wrapUpMessage,
   CANDIDATE_QUESTIONS_TEXT,
   CLOSING_TEXT,
@@ -137,6 +146,7 @@ export {
   clarifyFallbackMessage,
   BOUNDARY_TEXT,
   ANYTHING_ELSE_TEXT,
+  HIRING_TEAM_TEXT,
   BOUNDARY_END_TEXT,
   PAUSE_END_TEXT,
 } from "./messages";
