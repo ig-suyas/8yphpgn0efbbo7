@@ -227,6 +227,8 @@ export interface FlagItem {
 
 export interface CandidateDetail {
   id: string;
+  /** For the whole-candidate export and delete. */
+  userId: string;
   name: string;
   email: string;
   isDemo: boolean;

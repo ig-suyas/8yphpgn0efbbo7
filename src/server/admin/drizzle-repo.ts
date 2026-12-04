@@ -4,7 +4,7 @@ import { and, asc, desc, eq, gte, ilike, inArray, or, sql, type SQL } from "driz
 import type { Level, QuestionReport } from "@/ai-screening";
 import type { FunnelCounts } from "@/lib/admin/types";
 import { getDb, type Db } from "@/server/db/client";
-import { adminAudit, interviews, overrides, questionReports, turns, users, visits } from "@/server/db/schema";
+import { adminAudit, answerParts, interviews, overrides, questionReports, turns, users, visits } from "@/server/db/schema";
 import type { TurnMeta } from "@/server/interview/brain-state";
 import type {
   AdminInterviewRow,
@@ -12,6 +12,7 @@ import type {
   AdminTurnRow,
   AdminUserRow,
   AuditWrite,
+  CandidateData,
   ListFilter,
   OverrideRow,
   ReportRow,
@@ -234,5 +235,40 @@ export class DrizzleAdminRepo implements AdminRepo {
 
   async insertAudit(audit: AuditWrite, now: Date) {
     await this.db.insert(adminAudit).values({ ...audit, createdAt: now });
+  }
+
+  async getCandidateData(userId: string): Promise<CandidateData | null> {
+    const [user] = await this.db.select().from(users).where(eq(users.id, userId)).limit(1);
+    if (!user) return null;
+    const mine = await this.db.select().from(interviews).where(eq(interviews.userId, userId)).orderBy(asc(interviews.startedAt), asc(interviews.id));
+    const ids = mine.map((i) => i.id);
+    const [turnRows, reportRows, overrideRows, partRows] = ids.length
+      ? await Promise.all([
+          this.db.select().from(turns).where(inArray(turns.interviewId, ids)).orderBy(asc(turns.seq)),
+          this.db.select().from(questionReports).where(inArray(questionReports.interviewId, ids)).orderBy(asc(questionReports.createdAt)),
+          this.db.select().from(overrides).where(inArray(overrides.interviewId, ids)).orderBy(asc(overrides.createdAt)),
+          this.db.select().from(answerParts).where(inArray(answerParts.interviewId, ids)).orderBy(asc(answerParts.createdAt), asc(answerParts.part)),
+        ])
+      : [[], [], [], []];
+    return {
+      user: { ...toUser(user), firstLoginAt: user.firstLoginAt, lastLoginAt: user.lastLoginAt },
+      interviews: mine.map(toInterview),
+      turns: turnRows.map((t) => ({ ...t, seq: Number(t.seq) })),
+      reports: reportRows.map((r) => ({ ...r, report: r.report as QuestionReport | null })),
+      overrides: overrideRows,
+      answerParts: partRows,
+    };
+  }
+
+  async deleteCandidateData(userId: string, audit: (counts: { interviews: number }) => AuditWrite, now: Date) {
+    return this.db.transaction(async (tx) => {
+      // Interviews cascade to turns, question_reports, overrides and answer_parts.
+      const gone = await tx.delete(interviews).where(eq(interviews.userId, userId)).returning({ id: interviews.id });
+      const [user] = await tx.delete(users).where(eq(users.id, userId)).returning({ id: users.id });
+      if (!user) return null;
+      const counts = { interviews: gone.length };
+      await tx.insert(adminAudit).values({ ...audit(counts), createdAt: now });
+      return counts;
+    });
   }
 }

@@ -14,7 +14,7 @@ import {
   type TurnRecord,
   type TurnSignalsRecord,
 } from "@/server/interview/repo";
-import { isUniqueViolation } from "@/server/http";
+import { HttpError, isForeignKeyViolation, isUniqueViolation } from "@/server/http";
 import { getDb, type Db } from "./client";
 import { answerParts, interviews, questionReports, turns, users, visits } from "./schema";
 
@@ -69,6 +69,8 @@ export class DrizzleInterviewRepo implements InterviewRepo {
       });
     } catch (e) {
       if (isUniqueViolation(e)) throw new ActiveInterviewExistsError();
+      // A session that outlived its account (an admin deleted this person's data).
+      if (isForeignKeyViolation(e)) throw new HttpError(401, "unauthenticated", "Please sign in again.", "Your earlier data was removed.");
       throw e;
     }
   }

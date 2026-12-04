@@ -8,6 +8,7 @@
 //     or {"type":"error","problem":...} if it failed after speaking began.
 // Without streaming, plain JSON exactly as before.
 import { HttpError, errorResponse, json } from "@/server/http";
+import { describeError, logEvent } from "@/server/log";
 import { currentRequestId } from "@/server/request-context";
 import { CandidateTurnSchema, NDJSON, StreamEventSchema, type StreamEvent } from "./public";
 
@@ -20,7 +21,7 @@ export function wantsStream(req: Request): boolean {
 
 function problemOf(e: unknown, where: string, requestId: string): Extract<StreamEvent, { type: "error" }>["problem"] {
   if (e instanceof HttpError) return { status: e.status, code: e.code, title: e.title, ...(e.detail ? { detail: e.detail } : {}), requestId };
-  console.error(`[${where}] unexpected error after streaming began: ${e instanceof Error ? e.name : typeof e} requestId=${requestId}`);
+  logEvent("error", where, "unexpected error after streaming began", { error: describeError(e), requestId });
   return { status: 500, code: "internal_error", title: "Something went wrong on our side.", detail: "Please try again in a moment.", requestId };
 }
 

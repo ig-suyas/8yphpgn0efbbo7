@@ -21,7 +21,7 @@ import {
   SOURCE_LABELS,
 } from "@/lib/admin/format";
 import type { CandidateDetail, CriterionDetail, QuestionDetail, TranscriptItem } from "@/lib/admin/types";
-import { DeleteCandidate, OverrideForm, PrintButton, RetryScoring } from "./detail-actions";
+import { DeleteCandidateData, DeleteInterview, ExportCandidate, OverrideForm, PrintButton, RetryScoring } from "./detail-actions";
 import { Chip, Eyebrow, focusRing, InitialsAvatar, Meta, ReportBadge, SampleChip, SectionHeading, StatusBadge } from "./primitives";
 
 export function CandidateDetailView({ d, backHref = "/admin/candidates" }: { d: CandidateDetail; backHref?: string }) {
@@ -345,8 +345,10 @@ export function CandidateDetailView({ d, backHref = "/admin/candidates" }: { d: 
                 <li>Flags and integrity signals never change scores. It is advice for a human decision.</li>
               </ul>
             </section>
-            <div className="no-print border-t border-line pt-6">
-              <DeleteCandidate interviewId={d.id} email={d.email} afterHref={backHref} />
+            <div className="no-print flex flex-col items-start gap-1 border-t border-line pt-6">
+              <ExportCandidate userId={d.userId} />
+              <DeleteInterview interviewId={d.id} email={d.email} afterHref={backHref} />
+              <DeleteCandidateData userId={d.userId} email={d.email} afterHref={backHref} />
             </div>
           </div>
         </aside>

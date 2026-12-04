@@ -19,3 +19,6 @@ export function withRequestId<T>(req: Request, fn: () => T): T {
 }
 
 export const currentRequestId = (): string => store.getStore()?.requestId ?? randomUUID();
+
+/** The id of the request being handled, or undefined outside one (log lines). */
+export const peekRequestId = (): string | undefined => store.getStore()?.requestId;

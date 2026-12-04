@@ -131,6 +131,7 @@ export function fixtureDetail(): CandidateDetail {
   const r = FIXTURE_ROWS[2];
   return {
     id: r.id,
+    userId: "3f6c0000-0000-4000-9000-000000000001",
     name: r.name,
     email: r.email,
     isDemo: true,

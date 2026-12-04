@@ -11,6 +11,7 @@ import type {
   AdminUserRow,
   AuditRow,
   AuditWrite,
+  CandidateData,
   ListFilter,
   ListedInterview,
   OverrideRow,
@@ -210,5 +211,47 @@ export class MemoryAdminRepo implements AdminRepo {
 
   async insertAudit(audit: AuditWrite, now: Date) {
     this.audit.push({ ...structuredClone(audit), id: randomUUID(), createdAt: now });
+  }
+
+  async getCandidateData(userId: string): Promise<CandidateData | null> {
+    const user = this.users.get(userId);
+    if (!user) return null;
+    const mine = [...this.interviews.interviews.values()].filter((i) => i.userId === userId);
+    const ids = new Set(mine.map((i) => i.id));
+    const answerParts = [...this.interviews.parts].flatMap(([key, parts]) => {
+      const [interviewId, answerKey] = key.split("|");
+      return ids.has(interviewId) ? [...parts].map(([part, p]) => ({ interviewId, answerKey, part, text: p.text, createdAt: p.at })) : [];
+    });
+    return {
+      user: structuredClone(user),
+      interviews: (await Promise.all(mine.map((i) => this.getInterview(i.id)))).map((x) => x!.interview),
+      turns: (await Promise.all(mine.map((i) => this.listTurnsWithSignals(i.id)))).flat(),
+      reports: (await this.listReports([...ids])).map((r) => ({ ...r })),
+      overrides: await this.listOverrides([...ids]),
+      answerParts,
+    };
+  }
+
+  async deleteCandidateData(userId: string, audit: (counts: { interviews: number }) => AuditWrite, now: Date) {
+    if (!this.users.has(userId)) return null;
+    const ids = [...this.interviews.interviews.values()].filter((i) => i.userId === userId).map((i) => i.id);
+    for (const id of ids) {
+      this.interviews.interviews.delete(id);
+      this.demoInterviews.delete(id);
+      for (let k = this.interviews.turns.length - 1; k >= 0; k--) {
+        const t = this.interviews.turns[k];
+        if (t.interviewId !== id) continue;
+        this.interviews.signals.delete(t.id);
+        this.interviews.meta.delete(t.id);
+        this.interviews.turns.splice(k, 1);
+      }
+      for (const [key, r] of this.interviews.reports) if (r.interviewId === id) this.interviews.reports.delete(key);
+      for (let k = this.overrides.length - 1; k >= 0; k--) if (this.overrides[k].interviewId === id) this.overrides.splice(k, 1);
+      for (const key of this.interviews.parts.keys()) if (key.startsWith(`${id}|`)) this.interviews.parts.delete(key);
+    }
+    this.users.delete(userId);
+    const counts = { interviews: ids.length };
+    await this.insertAudit(audit(counts), now);
+    return counts;
   }
 }

@@ -70,6 +70,8 @@ const ROUTES: Route[] = [
   { file: "admin/overview", method: "GET", kind: "admin", handler: await load(import("@/app/api/admin/overview/route"), "GET") },
   { file: "admin/candidates", method: "GET", kind: "admin", handler: await load(import("@/app/api/admin/candidates/route"), "GET") },
   { file: "admin/candidates/export", method: "GET", kind: "admin", handler: await load(import("@/app/api/admin/candidates/export/route"), "GET") },
+  { file: "admin/candidates/[userId]", method: "DELETE", kind: "admin", handler: await load(import("@/app/api/admin/candidates/[userId]/route"), "DELETE") },
+  { file: "admin/candidates/[userId]/export", method: "GET", kind: "admin", handler: await load(import("@/app/api/admin/candidates/[userId]/export/route"), "GET") },
   { file: "admin/interviews/[id]", method: "GET", kind: "admin", byId: true, handler: await load(import("@/app/api/admin/interviews/[id]/route"), "GET") },
   { file: "admin/interviews/[id]", method: "DELETE", kind: "admin", byId: true, handler: await load(import("@/app/api/admin/interviews/[id]/route"), "DELETE") },
   { file: "admin/interviews/[id]/overrides", method: "POST", kind: "admin", byId: true, handler: await load(import("@/app/api/admin/interviews/[id]/overrides/route"), "POST") },
@@ -102,11 +104,11 @@ beforeEach(async () => {
 
 const ORIGIN = { host: "app.test", origin: "https://app.test" };
 function call(route: Route, o: { headers?: Record<string, string>; body?: string; id?: string } = {}) {
-  const url = `https://app.test/api/${route.file.replace(/\[\.\.\.nextauth\]/, "session").replace("[id]", o.id ?? interviewId)}`;
+  const url = `https://app.test/api/${route.file.replace(/\[\.\.\.nextauth\]/, "session").replace("[id]", o.id ?? interviewId).replace("[userId]", ALICE.id)}`;
   const init: RequestInit = { method: route.method, headers: { ...ORIGIN, "content-type": "application/json", ...o.headers } };
   if (route.method !== "GET") init.body = o.body ?? JSON.stringify({ idempotencyKey: "security-key-0001", text: "hello", trackId: "backend", level: "junior", path: "/" });
   const req = Object.assign(new Request(url, init), { cookies: { get: () => undefined } });
-  return route.handler(req as never, { params: Promise.resolve({ id: o.id ?? interviewId }) } as never);
+  return route.handler(req as never, { params: Promise.resolve({ id: o.id ?? interviewId, userId: ALICE.id }) } as never);
 }
 
 const protectedRoutes = ROUTES.filter((r) => r.kind !== "public");

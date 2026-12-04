@@ -14,6 +14,7 @@ import { timingFromEnv } from "./flow";
 import { InterviewIdSchema } from "./public";
 import { retryPendingReports, type ServiceDeps } from "./service";
 import { replyResponse, wantsStream, type SentenceSink } from "./stream";
+import { describeError, logEvent } from "@/server/log";
 
 /** A signed-in cookie alone is not enough to change something: the request must come from this site. */
 function requireSameOrigin(req: Request): void {
@@ -91,7 +92,7 @@ async function runAnswer(
   const deps: ServiceDeps = { ...productionDeps(), defer: (task) => void tasks.push(task) };
   // Registered now (inside the request); runs once the response, streamed or not, has finished.
   after(async () => {
-    for (const task of tasks) await task().catch(() => console.error(`[${where}] deferred task failed`));
+    for (const task of tasks) await task().catch((e) => logEvent("error", where, "deferred task failed", { error: describeError(e) }));
     await retryPendingReports(deps, user.id);
     await flushUsage();
   });

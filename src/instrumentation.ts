@@ -3,6 +3,9 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   if (process.env.NEXT_PHASE === "phase-production-build") return;
+  // Before anything else: nothing written to the console, by us or the framework, carries personal data.
+  const { guardConsole } = await import("./server/log");
+  guardConsole();
   const { assertStartupEnv } = await import("./server/env");
   assertStartupEnv();
 }

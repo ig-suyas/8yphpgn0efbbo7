@@ -1,6 +1,7 @@
 // Fixed-window rate limits, counted in Postgres so they hold across serverless instances. One atomic
 // upsert counts a hit for the user and for the IP address. Keys are keyed hashes: no email, user id
 // or IP address is stored. If the database cannot be reached, counting falls back to this instance.
+import { logEvent } from "./log";
 import { createHmac } from "node:crypto";
 import { DrizzleRateStore } from "./db/rate-store";
 import { HttpError } from "./http";
@@ -120,7 +121,7 @@ export async function checkRate(limit: RateRule, subjects: Subjects, scope = lim
   try {
     counts = await store.increment(hits, now);
   } catch {
-    console.error(`[rate-limit] shared store unavailable; counting in this instance (${limit.name})`);
+    logEvent("error", "rate-limit", "shared store unavailable; counting in this instance", { rule: limit.name });
     counts = await fallback.increment(hits, now);
   }
   if (parts.every((p, i) => counts[i] <= p.max)) return { ok: true, retryAfterSec: 0 };

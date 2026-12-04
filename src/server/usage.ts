@@ -1,6 +1,7 @@
 // Daily usage guard. Every LLM and speech-to-text call is counted per UTC day; once a configured
 // budget is used up, no NEW interview starts. Interviews already under way carry on. Counting never
 // blocks or breaks a reply: a failed write is logged (without content) and dropped.
+import { describeError, logEvent } from "./log";
 import type { LlmClient, Usage } from "@/ai-screening";
 import { DrizzleUsageStore } from "./db/usage-store";
 import { HttpError } from "./http";
@@ -84,7 +85,7 @@ export async function assertCapacity(now = Date.now()): Promise<void> {
   try {
     used = await store.get(utcDay(now));
   } catch {
-    console.error("[usage] could not read today's usage; allowing the start");
+    logEvent("error", "usage", "could not read today's usage; allowing the start");
     return;
   }
   if (!overBudget(used, budgets)) return;
@@ -97,7 +98,7 @@ const pending = new Set<Promise<void>>();
 
 /** Start writing one call's usage. `flushUsage` (run after the response) waits for the writes. */
 export function recordUsage(delta: Partial<UsageTotals>, now = Date.now()): void {
-  const write = store.add(utcDay(now), delta).catch(() => console.error("[usage] could not record usage"));
+  const write = store.add(utcDay(now), delta).catch((e) => logEvent("error", "usage", "could not record usage", { error: describeError(e) }));
   pending.add(write);
   void write.finally(() => pending.delete(write));
 }

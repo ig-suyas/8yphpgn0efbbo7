@@ -1,7 +1,7 @@
 "use client";
-// Interactive pieces of the candidate detail page: override form, scoring retry, delete dialog,
-// print. In "preview" mode (the dev preview with fixture data) nothing is sent anywhere.
-import { Printer, RotateCcw, Trash2 } from "lucide-react";
+// Interactive pieces of the candidate detail page: override form, scoring retry, export, delete
+// dialogs, print. In "preview" mode (the dev preview with fixture data) nothing is sent anywhere.
+import { Download, Printer, RotateCcw, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, use, useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { formatPercent } from "@/lib/admin/format";
@@ -180,9 +180,50 @@ export function RetryScoring({ interviewId, questionId }: { interviewId: string;
   );
 }
 
+// ---------- Export ----------
+
+/** A plain download link: the API writes the audit row. Inert on the preview page. */
+export function ExportCandidate({ userId }: { userId: string }) {
+  const mode = use(ModeContext);
+  return (
+    <a href={mode === "live" ? `/api/admin/candidates/${userId}/export` : "#"} download className={`${quietButton} no-print`}>
+      <Download aria-hidden size={16} />
+      Export all candidate data (JSON)
+    </a>
+  );
+}
+
 // ---------- Delete ----------
 
-export function DeleteCandidate({ interviewId, email, afterHref }: { interviewId: string; email: string; afterHref: string }) {
+type DeleteProps = { email: string; afterHref: string };
+
+/** This interview only (and the account, when nothing else uses it). */
+export function DeleteInterview({ interviewId, ...props }: DeleteProps & { interviewId: string }) {
+  return (
+    <ConfirmDelete
+      {...props}
+      url={`/api/admin/interviews/${interviewId}`}
+      label="Delete this interview"
+      heading="Delete this interview?"
+      explanation="This permanently removes the interview, transcript, scores and overrides, and the account if nothing else uses it. It cannot be undone. The audit log keeps only the interview id."
+    />
+  );
+}
+
+/** Everything stored about the person: every interview, the profile and the account. */
+export function DeleteCandidateData({ userId, ...props }: DeleteProps & { userId: string }) {
+  return (
+    <ConfirmDelete
+      {...props}
+      url={`/api/admin/candidates/${userId}`}
+      label="Delete all candidate data"
+      heading="Delete all of this candidate’s data?"
+      explanation="This permanently removes every interview of this person, with answers, integrity signals, scores, overrides, profile and the account. It cannot be undone. The audit log keeps only ids. Export first if you need a copy."
+    />
+  );
+}
+
+function ConfirmDelete({ url, email, afterHref, label, heading, explanation }: DeleteProps & { url: string; label: string; heading: string; explanation: string }) {
   const mode = use(ModeContext);
   const router = useRouter();
   const ref = useRef<HTMLDialogElement>(null);
@@ -210,7 +251,7 @@ export function DeleteCandidate({ interviewId, email, afterHref }: { interviewId
         }}
       >
         <Trash2 aria-hidden size={16} />
-        Delete candidate data
+        {label}
       </button>
       <dialog
         ref={ref}
@@ -232,7 +273,7 @@ export function DeleteCandidate({ interviewId, email, afterHref }: { interviewId
             if (!matches) return;
             setBusy(true);
             setError("");
-            const r = await send(mode, "DELETE", `/api/admin/interviews/${interviewId}`, { confirmEmail: typed.trim() }, { deletedUser: true });
+            const r = await send(mode, "DELETE", url, { confirmEmail: typed.trim() }, {});
             setBusy(false);
             if (!r.ok) return setError(r.message);
             close();
@@ -240,12 +281,9 @@ export function DeleteCandidate({ interviewId, email, afterHref }: { interviewId
           }}
         >
           <h2 id={titleId} className="font-display text-xl font-medium">
-            Delete this candidate&rsquo;s data?
+            {heading}
           </h2>
-          <p className="text-sm leading-6 text-ink-soft">
-            This permanently removes the interview, transcript, scores and overrides, and the account if nothing else uses it. It
-            cannot be undone. The audit log keeps only the interview id.
-          </p>
+          <p className="text-sm leading-6 text-ink-soft">{explanation}</p>
           <label className="block">
             <span className="mb-1 block text-sm text-ink">
               Type <span className="font-medium">{email}</span> to confirm

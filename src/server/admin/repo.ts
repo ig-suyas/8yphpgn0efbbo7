@@ -59,6 +59,17 @@ export interface AuditWrite {
   detail?: Record<string, string | number | boolean | null>;
 }
 
+/** Everything stored about one person, for the export. Rows are as stored, including admin-only columns. */
+export interface CandidateData {
+  user: AdminUserRow & { firstLoginAt: Date; lastLoginAt: Date };
+  interviews: AdminInterviewRow[];
+  turns: AdminTurnRow[];
+  reports: Array<ReportRow & Record<string, unknown>>;
+  overrides: OverrideRow[];
+  /** Speech-to-text of answers that were never finished (normally empty). */
+  answerParts: { interviewId: string; answerKey: string; part: number; text: string; createdAt: Date }[];
+}
+
 export interface AuditRow extends AuditWrite {
   id: string;
   createdAt: Date;
@@ -113,4 +124,11 @@ export interface AdminRepo {
    */
   deleteInterview(interviewId: string, audit: AuditWrite, now: Date): Promise<{ deletedUser: boolean } | null>;
   insertAudit(audit: AuditWrite, now: Date): Promise<void>;
+  /** All data of one user; null when there is no such user. */
+  getCandidateData(userId: string): Promise<CandidateData | null>;
+  /**
+   * Hard-delete the user and every interview of theirs (turns with their signals, reports, overrides
+   * and unfinished answer pieces cascade), plus write the audit row, atomically. Null when unknown.
+   */
+  deleteCandidateData(userId: string, audit: (counts: { interviews: number }) => AuditWrite, now: Date): Promise<{ interviews: number } | null>;
 }

@@ -1,5 +1,6 @@
 // Problem-details (RFC 9457) errors and safe JSON body parsing for route handlers.
 import { z } from "zod";
+import { describeError, logEvent } from "./log";
 import { currentRequestId } from "./request-context";
 
 export class HttpError extends Error {
@@ -41,8 +42,7 @@ export function problem(
 export function errorResponse(e: unknown, where: string): Response {
   const requestId = currentRequestId();
   if (e instanceof HttpError) return problem(e.status, e.code, e.title, e.detail, e.headers, requestId);
-  const name = e instanceof Error ? e.name : typeof e;
-  console.error(`[${where}] unexpected error: ${name} requestId=${requestId}`);
+  logEvent("error", where, "unexpected error", { error: describeError(e), requestId });
   return problem(500, "internal_error", "Something went wrong on our side.", "Please try again in a moment.", {}, requestId);
 }
 
@@ -105,8 +105,14 @@ export function parseOr422<S extends z.ZodType>(schema: S, data: unknown): z.inf
   return result.data;
 }
 
+const pgCode = (e: unknown) => (e as { code?: string })?.code ?? (e as { cause?: { code?: string } })?.cause?.code;
+
 /** Postgres unique violation, whether thrown directly or wrapped by Drizzle. */
 export function isUniqueViolation(e: unknown): boolean {
-  const code = (e as { code?: string })?.code ?? (e as { cause?: { code?: string } })?.cause?.code;
-  return code === "23505";
+  return pgCode(e) === "23505";
+}
+
+/** Postgres foreign key violation: the row referred to is gone. */
+export function isForeignKeyViolation(e: unknown): boolean {
+  return pgCode(e) === "23503";
 }

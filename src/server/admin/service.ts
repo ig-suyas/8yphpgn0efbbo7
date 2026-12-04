@@ -472,6 +472,7 @@ export async function getCandidateDetail(deps: AdminDeps, id: string): Promise<C
 
   return {
     id: i.id,
+    userId: user.id,
     name: displayName(user),
     email: user.email,
     isDemo: i.isDemo || user.isDemo,
@@ -644,7 +645,51 @@ export async function retryScoring(
   return { status };
 }
 
-/** Hard delete after the admin typed the candidate's email. */
+// ---------- One candidate's data ----------
+
+/** Bump when the shape of the export changes. */
+export const CANDIDATE_EXPORT_FORMAT = 1;
+
+/** Everything stored about one person, grouped by interview. Admin only; audited. */
+export async function exportCandidateData(deps: AdminDeps, actor: AdminActor, userId: string) {
+  const data = await deps.admin.getCandidateData(userId);
+  if (!data) throw new HttpError(404, "not_found", "Not found.");
+  const now = nowOf(deps);
+  const of = <T extends { interviewId: string }>(rows: T[], id: string) => rows.filter((r) => r.interviewId === id);
+  const out = {
+    format: CANDIDATE_EXPORT_FORMAT,
+    exportedAt: now.toISOString(),
+    notes: ["Audio is never stored.", "Anonymous visit counts are not linked to a person and are not included."],
+    candidate: data.user,
+    interviews: data.interviews.map((i) => ({
+      ...i,
+      turns: of(data.turns, i.id),
+      reports: of(data.reports, i.id),
+      overrides: of(data.overrides, i.id),
+      unfinishedAnswerParts: of(data.answerParts, i.id),
+    })),
+  };
+  await deps.admin.insertAudit({ actorEmail: actor.email, action: "export_candidate", target: userId, detail: { interviews: data.interviews.length } }, now);
+  return out;
+}
+
+/** Remove one person completely, after the admin typed their email. Only ids stay in the audit log. */
+export async function deleteCandidateData(deps: AdminDeps, actor: AdminActor, userId: string, confirmEmail: string): Promise<{ interviews: number }> {
+  const data = await deps.admin.getCandidateData(userId);
+  if (!data) throw new HttpError(404, "not_found", "Not found.");
+  if (confirmEmail.trim().toLowerCase() !== data.user.email.toLowerCase()) {
+    throw new HttpError(422, "confirm_mismatch", "The email does not match this candidate.");
+  }
+  const res = await deps.admin.deleteCandidateData(
+    userId,
+    (counts) => ({ actorEmail: actor.email, action: "delete_candidate_data", target: userId, detail: { interviews: counts.interviews, sample: data.user.isDemo } }),
+    nowOf(deps),
+  );
+  if (!res) throw new HttpError(404, "not_found", "Not found.");
+  return res;
+}
+
+/** Hard delete of one interview after the admin typed the candidate's email. */
 export async function deleteCandidate(
   deps: AdminDeps,
   actor: AdminActor,

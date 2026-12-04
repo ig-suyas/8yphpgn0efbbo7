@@ -44,6 +44,7 @@ import {
 } from "@/ai-screening";
 import { deriveIntegrity, type InputMode, type RawSignals } from "@/lib/integrity";
 import { splitSentences } from "@/lib/voice/text";
+import { logEvent } from "@/server/log";
 import { HttpError } from "@/server/http";
 import {
   ANYTHING_ELSE_TEXT,
@@ -151,7 +152,7 @@ const RECENT_MESSAGES = 5;
 const nowOf = (deps: ServiceDeps) => deps.now?.() ?? new Date();
 const perfOf = (deps: ServiceDeps) => deps.perfNow ?? (() => performance.now());
 const timingOf = (deps: ServiceDeps): Timing => ({ ...DEFAULT_TIMING, ...deps.timing });
-const logOf = (deps: ServiceDeps) => deps.log ?? ((m: string) => console.warn(`[interview] ${m}`));
+const logOf = (deps: ServiceDeps) => deps.log ?? ((m: string) => logEvent("warn", "interview", m));
 const errName = (e: unknown) => (e instanceof Error ? `${e.name}${"kind" in e ? `:${String(e.kind)}` : ""}` : typeof e);
 
 function tryLlm(deps: ServiceDeps): LlmDeps | null {

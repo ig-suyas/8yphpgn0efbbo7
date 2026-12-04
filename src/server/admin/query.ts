@@ -108,3 +108,4 @@ export const DeleteBodySchema = z.strictObject({
 });
 
 export const InterviewIdParam = z.uuid();
+export const UserIdParam = z.uuid();

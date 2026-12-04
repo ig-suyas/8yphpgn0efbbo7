@@ -2,6 +2,7 @@
 // The full config (src/server/auth/index.ts) adds the user upsert on sign-in.
 import type { NextAuthConfig } from "next-auth";
 import Google from "next-auth/providers/google";
+import { describeError, logEvent } from "@/server/log";
 
 /** Short-lived cookie set when the candidate continues past the demo notice. */
 export const CONSENT_COOKIE = "wf_consent";
@@ -33,6 +34,12 @@ export const authConfig = {
     }),
   ],
   session: { strategy: "jwt", maxAge: 8 * 60 * 60 },
+  // Auth.js errors can carry the failing query or the profile: log only what kind of failure it was.
+  logger: {
+    error: (e: Error) => logEvent("error", "auth", "sign-in or session error", { error: describeError(e) }),
+    warn: (code: string) => logEvent("warn", "auth", code),
+    debug: () => {},
+  },
   pages: { signIn: "/sign-in", error: "/sign-in" },
   callbacks: {
     async signIn({ account, profile }) {
