@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { describeError, logEvent } from "./log";
 import { currentRequestId } from "./request-context";
+import { isTransient } from "./transient";
 
 export class HttpError extends Error {
   readonly status: number;
@@ -38,12 +39,34 @@ export function problem(
   });
 }
 
-/** Turn any thrown value into a problem response. Unknown errors are logged without details and return 500. */
+/** Seconds the browser is asked to wait after a passing failure. */
+export const RETRY_AFTER_SECONDS = 3;
+
+/**
+ * What the caller is told about any thrown value, logging server-side failures (kind only, never the
+ * message). Our own errors pass through; passing failures (provider, database connection) become a
+ * retryable 503; everything else is a 500 without details.
+ */
+export function publicError(e: unknown, where: string, requestId: string): HttpError {
+  if (e instanceof HttpError) {
+    if (e.status >= 500) logEvent("warn", where, "request failed", { status: e.status, code: e.code, requestId });
+    return e;
+  }
+  if (isTransient(e)) {
+    logEvent("warn", where, "request failed", { status: 503, code: "one_moment", error: describeError(e), requestId });
+    return new HttpError(503, "one_moment", "One moment, please.", "We are having trouble reaching one of our services. Please try again in a few seconds.", {
+      "Retry-After": String(RETRY_AFTER_SECONDS),
+    });
+  }
+  logEvent("error", where, "unexpected error", { error: describeError(e), requestId });
+  return new HttpError(500, "internal_error", "Something went wrong on our side.", "Please try again in a moment.");
+}
+
+/** Turn any thrown value into a problem response. */
 export function errorResponse(e: unknown, where: string): Response {
   const requestId = currentRequestId();
-  if (e instanceof HttpError) return problem(e.status, e.code, e.title, e.detail, e.headers, requestId);
-  logEvent("error", where, "unexpected error", { error: describeError(e), requestId });
-  return problem(500, "internal_error", "Something went wrong on our side.", "Please try again in a moment.", {}, requestId);
+  const out = publicError(e, where, requestId);
+  return problem(out.status, out.code, out.title, out.detail, out.headers, requestId);
 }
 
 export function json(data: unknown, status = 200): Response {

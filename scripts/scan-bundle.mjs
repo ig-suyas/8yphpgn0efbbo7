@@ -26,7 +26,7 @@ const contents = files.map((f) => [f, readFileSync(f, "latin1")]);
 
 const checks = [];
 const value = (name) => process.env[name]?.trim();
-for (const name of ["GROQ_API_KEY", "AUTH_SECRET", "AUTH_GOOGLE_SECRET", "DATABASE_URL"]) {
+for (const name of ["GROQ_API_KEY", "STT_API_KEY", "AUTH_SECRET", "AUTH_GOOGLE_SECRET", "DATABASE_URL"]) {
   if (value(name)) checks.push([`value of ${name}`, (text) => text.includes(value(name))]);
   else console.log(`SKIP value of ${name}: not set here`);
 }
@@ -46,7 +46,7 @@ const SHAPES = [
   ["Supabase service role", /service_role|sb_secret_[A-Za-z0-9_-]{10,}/],
   ["signed token (JWT) shape", /eyJ[A-Za-z0-9_-]{15,}\.eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{20,}/],
   ["private key block", /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
-  ["server variable name", /\b(GROQ_API_KEY|AUTH_SECRET|AUTH_GOOGLE_SECRET|DATABASE_URL)\b/],
+  ["server variable name", /\b(GROQ_API_KEY|STT_API_KEY|AUTH_SECRET|AUTH_GOOGLE_SECRET|DATABASE_URL)\b/],
 ];
 for (const [name, re] of SHAPES) checks.push([name, (text) => re.test(text)]);
 

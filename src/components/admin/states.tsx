@@ -41,16 +41,19 @@ export function StateBlock({
   title,
   body,
   action,
+  headingAs: Heading = "h3",
 }: {
   kind: "empty" | "search" | "error" | "lost";
   title: string;
   body: ReactNode;
   action?: ReactNode;
+  /** "h1" when the block is the whole page. */
+  headingAs?: "h1" | "h3";
 }) {
   return (
     <div className="flex flex-col items-center px-6 py-16 text-center">
       <Illustration kind={kind} />
-      <h3 className="mt-5 font-display text-lg font-medium text-ink">{title}</h3>
+      <Heading className="mt-5 font-display text-lg font-medium text-ink">{title}</Heading>
       <p className="mt-2 max-w-sm text-sm text-ink-soft">{body}</p>
       {action ? <div className="mt-6">{action}</div> : null}
     </div>
@@ -108,9 +111,10 @@ export function ErrorBlock({ onRetry }: { onRetry?: () => void }) {
   );
 }
 
-export function NotFoundBlock({ homeHref = "/" }: { homeHref?: string }) {
+export function NotFoundBlock({ homeHref = "/", headingAs }: { homeHref?: string; headingAs?: "h1" | "h3" }) {
   return (
     <StateBlock
+      headingAs={headingAs}
       kind="lost"
       title="Page not found"
       body="The page you asked for isn't here."

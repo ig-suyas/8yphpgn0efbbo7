@@ -1,5 +1,5 @@
 // Deny by default: every route needs a signed-in, consented user, except the landing page, sign-in, Auth.js routes,
-// visit logging and static files. Route handlers check the session again on the server (requireUser).
+// visit logging, the health check and static files. Route handlers check the session again on the server (requireUser).
 // Admin paths (/admin, /api/admin) answer 404 to anyone who is not an admin, signed out included;
 // admin pages, APIs and actions check again on the server. /dev paths answer 404 in production.
 import NextAuth, { type NextAuthRequest } from "next-auth";
@@ -13,7 +13,7 @@ import { X_ROBOTS_TAG } from "@/lib/site";
 const { auth } = NextAuth(authConfig);
 
 // The landing page is public; it shows a sign-in call to action to signed-out visitors.
-const PUBLIC_PATHS = [/^\/$/, /^\/sign-in\/?$/, /^\/api\/auth(\/|$)/, /^\/api\/visit\/?$/];
+const PUBLIC_PATHS = [/^\/$/, /^\/sign-in\/?$/, /^\/api\/auth(\/|$)/, /^\/api\/visit\/?$/, /^\/api\/health\/?$/];
 
 /** A path no route matches, so the rewrite renders the app's not-found page with a 404 status. */
 const NOT_FOUND_PATH = "/__not-found";

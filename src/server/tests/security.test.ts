@@ -76,6 +76,7 @@ const ROUTES: Route[] = [
   { file: "admin/interviews/[id]", method: "DELETE", kind: "admin", byId: true, handler: await load(import("@/app/api/admin/interviews/[id]/route"), "DELETE") },
   { file: "admin/interviews/[id]/overrides", method: "POST", kind: "admin", byId: true, handler: await load(import("@/app/api/admin/interviews/[id]/overrides/route"), "POST") },
   { file: "admin/interviews/[id]/retry", method: "POST", kind: "admin", byId: true, handler: await load(import("@/app/api/admin/interviews/[id]/retry/route"), "POST") },
+  { file: "health", method: "GET", kind: "public", handler: await load(import("@/app/api/health/route"), "GET") },
   { file: "visit", method: "POST", kind: "public", handler: await load(import("@/app/api/visit/route"), "POST") },
   // Auth.js's own routes (CSRF token, state and PKCE are its job); only the sign-in rate limit is ours.
   { file: "auth/[...nextauth]", method: "GET", kind: "public", handler: await load(import("@/app/api/auth/[...nextauth]/route"), "GET") },
@@ -128,7 +129,7 @@ describe("every API route", () => {
         if (new RegExp(`export (async function ${method}\\b|const ${method}\\b|const \\{[^}]*\\b${method}\\b)`).test(source)) found.push(`${method} ${folder}`);
       }
     }
-    expect(found.filter((f) => !f.endsWith(" health")).sort()).toEqual(ROUTES.map((r) => `${r.method} ${r.file}`).sort());
+    expect(found.sort()).toEqual(ROUTES.map((r) => `${r.method} ${r.file}`).sort());
   });
 
   it.each(protectedRoutes.map((r) => [name(r), r] as const))("%s refuses a signed-out caller", async (_n, route) => {

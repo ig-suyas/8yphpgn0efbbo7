@@ -18,6 +18,12 @@ export function withRequestId<T>(req: Request, fn: () => T): T {
   return store.run({ requestId: requestIdFrom(req.headers) }, fn);
 }
 
+/** Carry the current request id into work that runs after the response (next/server's after). */
+export function sameRequest<R>(fn: () => R): () => R {
+  const context = store.getStore();
+  return context ? () => store.run(context, fn) : fn;
+}
+
 export const currentRequestId = (): string => store.getStore()?.requestId ?? randomUUID();
 
 /** The id of the request being handled, or undefined outside one (log lines). */

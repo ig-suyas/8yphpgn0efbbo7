@@ -214,7 +214,8 @@ describe("server code", () => {
 
     // The scan means something only if the failures really were logged.
     expect(log.lines.length).toBeGreaterThanOrEqual(5);
-    expect(log.text()).toContain("unexpected error");
+    expect(log.text()).toMatch(/request failed|unexpected error/);
+    expect(log.text()).toContain("ECONNRESET");
     expect(log.text()).not.toMatch(SECRETS);
     expect(log.text()).not.toMatch(/@example\.test|authjs\.session-token=eyJ/);
     expect(admin.users.has(user.id)).toBe(false);

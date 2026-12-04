@@ -7,7 +7,7 @@ import { DrizzleInterviewRepo } from "@/server/db/repo";
 import { HttpError, errorResponse, json, parseOr422 } from "@/server/http";
 import { getLlm } from "@/server/llm";
 import { isSameOrigin } from "@/server/origin";
-import { withRequestId } from "@/server/request-context";
+import { sameRequest, withRequestId } from "@/server/request-context";
 import { clientIp, enforceRateLimit, type RateRule } from "@/server/rate-limit";
 import { assertCapacity, flushUsage } from "@/server/usage";
 import { timingFromEnv } from "./flow";
@@ -46,10 +46,12 @@ async function runCandidate(req: Request, where: string, limit: RateRule, handle
     const deps = productionDeps();
     let handled = false;
     // Registered before the handler so its LLM usage is saved even when it fails.
-    after(async () => {
-      if (handled) await retryPendingReports(deps, user.id);
-      await flushUsage();
-    });
+    after(
+      sameRequest(async () => {
+        if (handled) await retryPendingReports(deps, user.id);
+        await flushUsage();
+      }),
+    );
     const result = await handler(deps, user);
     handled = true;
     return json(result);
@@ -91,11 +93,13 @@ async function runAnswer(
   const tasks: (() => Promise<void>)[] = [];
   const deps: ServiceDeps = { ...productionDeps(), defer: (task) => void tasks.push(task) };
   // Registered now (inside the request); runs once the response, streamed or not, has finished.
-  after(async () => {
-    for (const task of tasks) await task().catch((e) => logEvent("error", where, "deferred task failed", { error: describeError(e) }));
-    await retryPendingReports(deps, user.id);
-    await flushUsage();
-  });
+  after(
+    sameRequest(async () => {
+      for (const task of tasks) await task().catch((e) => logEvent("error", where, "deferred task failed", { error: describeError(e) }));
+      await retryPendingReports(deps, user.id);
+      await flushUsage();
+    }),
+  );
   try {
     return await replyResponse((onSentence) => handler(deps, user, onSentence), wantsStream(req), where);
   } catch (e) {

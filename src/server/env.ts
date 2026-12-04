@@ -18,6 +18,12 @@ const ServerEnvSchema = z.object({
   GROQ_MODEL_SCORE: required,
   /** The conversation brain (one streamed call per turn). Defaults to the chat model; chosen by `npm run bench:brain`. */
   GROQ_MODEL_BRAIN: optionalText,
+  /** Per attempt, and retries after the first one, for model calls. */
+  LLM_TIMEOUT_MS: blank(z.coerce.number().int().min(1_000).max(120_000).optional()),
+  LLM_MAX_RETRIES: blank(z.coerce.number().int().min(0).max(5).optional()),
+  /** Only when speech-to-text lives with another provider than the models. */
+  STT_BASE_URL: blank(z.url().optional()),
+  STT_API_KEY: optionalText,
   /** Speech-to-text for voice answers (phase 8). */
   GROQ_MODEL_STT: blank(z.string().min(1).default("whisper-large-v3-turbo")),
   ADMIN_EMAILS: blank(z.string().default("")),

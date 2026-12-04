@@ -10,6 +10,7 @@ import { z } from "zod";
 import { RawSignalsSchema } from "@/lib/integrity";
 import { AUDIO_CONTENT_TYPES, VOICE_CONFIG } from "@/lib/voice/config";
 import { HttpError, parseOr422, readBytes } from "@/server/http";
+import { logEvent } from "@/server/log";
 import { DEFAULT_TIMING, classifyAnswer, isIdle } from "@/server/interview/flow";
 import { ANSWER_MAX_CHARS, AnswerBodySchema, ReplyTimingSchema, type CandidateTurn, type ChunkAck } from "@/server/interview/public";
 import type { InterviewRecord } from "@/server/interview/repo";
@@ -159,13 +160,15 @@ export function tailOf(text: string): ChunkAck["tail"] {
   return "none";
 }
 
+const logOf = (deps: VoiceDeps) => deps.log ?? ((m: string) => logEvent("warn", "voice", m));
+
 async function transcribe(deps: VoiceDeps, interview: InterviewRecord, input: AudioAnswerInput): Promise<{ text: string; ms: number }> {
   if (!input.audio || !input.audioType || skipTranscription(input)) return { text: "", ms: 0 };
   let stt: SttClient;
   try {
     stt = deps.stt();
   } catch {
-    deps.log?.("speech-to-text unavailable: config");
+    logOf(deps)("speech-to-text unavailable: config");
     throw sttUnavailable();
   }
   const t0 = performance.now();
@@ -177,7 +180,7 @@ async function transcribe(deps: VoiceDeps, interview: InterviewRecord, input: Au
     });
     return { text: cleanTranscript(result).slice(0, ANSWER_MAX_CHARS), ms: Math.round(performance.now() - t0) };
   } catch (e) {
-    deps.log?.(`speech-to-text failed: ${e instanceof SttError ? `${e.kind}${e.status ? ` ${e.status}` : ""}` : "error"}`);
+    logOf(deps)(`speech-to-text failed: ${e instanceof SttError ? `${e.kind}${e.status ? ` ${e.status}` : ""}` : "error"}`);
     throw sttUnavailable();
   }
 }
@@ -244,7 +247,7 @@ export async function submitAudioAnswer(
     await deps.repo.putAnswerPart(interviewId, input.idempotencyKey, input.part ?? total - 1, last.text, now);
   }
   const pieces = (await deps.repo.listAnswerParts(interviewId, input.idempotencyKey)).filter((p) => p.part < total).sort((a, b) => a.part - b.part);
-  if (pieces.length < total) deps.log?.(`voice answer joined with ${total - pieces.length} missing piece(s)`);
+  if (pieces.length < total) logOf(deps)(`voice answer joined with ${total - pieces.length} missing piece(s)`);
   const text = pieces
     .map((p) => p.text.trim())
     .filter(Boolean)

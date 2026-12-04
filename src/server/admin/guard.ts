@@ -1,6 +1,7 @@
 // Admin access, checked on the server for every admin page, API route and action.
 // Admin = signed-in session whose email is verified and listed in ADMIN_EMAILS (case-insensitive).
 // Anyone else (signed out included) gets a 404, never a 403, so nothing reveals that /admin exists.
+import { io } from "next/cache";
 import { notFound, unstable_rethrow } from "next/navigation";
 import type { AppSessionUser } from "@/server/auth/config";
 import { errorResponse, json, problem } from "@/server/http";
@@ -17,6 +18,8 @@ export type SessionGetter = () => Promise<Partial<AppSessionUser> | null | undef
 
 /** Reads the Auth.js session (imported lazily so tests can inject a session instead). */
 export const sessionUser: SessionGetter = async () => {
+  // Auth.js makes random values while reading a session: only ever per request, never while prerendering.
+  await io();
   const { auth } = await import("@/server/auth");
   const session = await auth();
   return session?.user as Partial<AppSessionUser> | undefined;

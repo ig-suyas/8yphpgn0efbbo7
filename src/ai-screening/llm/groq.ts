@@ -12,6 +12,8 @@ export interface GroqConfig {
   models: { chat: string; score: string };
   /** Per-attempt timeout. Default 30000. */
   timeoutMs?: number;
+  /** Streaming: the longest silence between two pieces of a reply. Default: timeoutMs. */
+  idleTimeoutMs?: number;
   /** Retries after the first attempt, on 429/5xx/network/timeout. Default 3. */
   maxRetries?: number;
   /** Backoff base. Default 500. */
@@ -41,6 +43,7 @@ export function createGroqClient(config: GroqConfig): GroqClient {
   const base = config.baseUrl.trim().replace(/\/+$/, "");
   const apiKey = config.apiKey.trim();
   const timeoutMs = config.timeoutMs ?? 30_000;
+  const idleTimeoutMs = config.idleTimeoutMs ?? timeoutMs;
   const maxRetries = config.maxRetries ?? 3;
   const baseDelayMs = config.baseDelayMs ?? 500;
   const maxDelayMs = config.maxDelayMs ?? 8_000;
@@ -161,13 +164,15 @@ export function createGroqClient(config: GroqConfig): GroqClient {
 
     let res: Response | undefined;
     let lastError: LlmError | undefined;
-    const controller = new AbortController();
+    // One controller per attempt: a timed-out attempt must not abort the ones after it.
+    let controller = new AbortController();
     const onAbort = () => controller.abort();
     req.signal?.addEventListener("abort", onAbort, { once: true });
     try {
       const retries = req.maxRetries ?? maxRetries;
       for (let attempt = 0; attempt <= retries && !res; attempt++) {
         if (req.signal?.aborted) throw new LlmError("aborted", "Request aborted", { attempts: attempt });
+        controller = new AbortController();
         let timedOut = false;
         const timer = setTimeout(() => {
           timedOut = true;
@@ -212,11 +217,20 @@ export function createGroqClient(config: GroqConfig): GroqClient {
       let thinking = false;
       for (;;) {
         let chunk: ReadableStreamReadResult<Uint8Array>;
+        let stalled = false;
+        const idle = setTimeout(() => {
+          stalled = true;
+          controller.abort();
+          void reader.cancel().catch(() => {});
+        }, idleTimeoutMs);
         try {
           chunk = await reader.read();
         } catch {
-          throw new LlmError(req.signal?.aborted ? "aborted" : "network", "Stream interrupted");
+          throw new LlmError(stalled ? "timeout" : req.signal?.aborted ? "aborted" : "network", "Stream interrupted");
+        } finally {
+          clearTimeout(idle);
         }
+        if (stalled) throw new LlmError("timeout", `Stream silent for ${idleTimeoutMs}ms`);
         if (chunk.done) break;
         buf += decoder.decode(chunk.value, { stream: true });
         let nl: number;

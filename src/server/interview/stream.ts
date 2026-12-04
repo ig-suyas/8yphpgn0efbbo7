@@ -7,8 +7,7 @@
 //   - otherwise an NDJSON stream: {"type":"say","text":...} per sentence, then {"type":"turn",...}
 //     or {"type":"error","problem":...} if it failed after speaking began.
 // Without streaming, plain JSON exactly as before.
-import { HttpError, errorResponse, json } from "@/server/http";
-import { describeError, logEvent } from "@/server/log";
+import { errorResponse, json, publicError } from "@/server/http";
 import { currentRequestId } from "@/server/request-context";
 import { CandidateTurnSchema, NDJSON, StreamEventSchema, type StreamEvent } from "./public";
 
@@ -20,9 +19,8 @@ export function wantsStream(req: Request): boolean {
 }
 
 function problemOf(e: unknown, where: string, requestId: string): Extract<StreamEvent, { type: "error" }>["problem"] {
-  if (e instanceof HttpError) return { status: e.status, code: e.code, title: e.title, ...(e.detail ? { detail: e.detail } : {}), requestId };
-  logEvent("error", where, "unexpected error after streaming began", { error: describeError(e), requestId });
-  return { status: 500, code: "internal_error", title: "Something went wrong on our side.", detail: "Please try again in a moment.", requestId };
+  const out = publicError(e, `${where} (streaming)`, requestId);
+  return { status: out.status, code: out.code, title: out.title, ...(out.detail ? { detail: out.detail } : {}), requestId };
 }
 
 const sayEvent = (s: { text: string; slow: boolean }): StreamEvent => (s.slow ? { type: "say", text: s.text, slow: true } : { type: "say", text: s.text });
