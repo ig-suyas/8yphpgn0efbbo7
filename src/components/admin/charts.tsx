@@ -159,7 +159,8 @@ export function TrendChart({ points }: { points: TrendPoint[] }) {
         ))}
       </ul>
       <div className="relative pl-8" aria-hidden>
-        <div className="pointer-events-none absolute inset-y-0 left-0 flex flex-col justify-between text-xs leading-none text-ink-soft">
+        {/* As tall as the plot only (h-40 like the svg), so the ticks sit on the gridlines, clear of the dates. */}
+        <div className="pointer-events-none absolute left-0 top-0 flex h-40 flex-col justify-between text-xs leading-none text-ink-soft">
           {ticks.map((t) => (
             <span key={t} className="tnum -translate-y-1/2 first:translate-y-0 last:translate-y-0">
               {formatCount(t)}

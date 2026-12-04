@@ -85,6 +85,9 @@ async function securityChecks(candidate) {
   const token = session.find((c) => c.name.startsWith(name));
   report(Boolean(token && secureCookie(token)), "session cookie is Secure, HttpOnly, SameSite=Lax", token ? token.attrs.join("; ") : "not set");
 
+  const health = await fetch(`${BASE}/api/health`);
+  report(health.status === 200 && (await health.text()) === '{"status":"ok","database":"ok"}', "health check answers signed out", `${health.status}`);
+
   const anon = randomUUID();
   visitIds.push(anon);
   const visit = await fetch(`${BASE}/api/visit`, { method: "POST", headers: { origin: BASE, "content-type": "application/json", cookie: `anon_id=not-a-uuid` }, body: JSON.stringify({ path: "/smoke" }) });
@@ -180,7 +183,8 @@ async function pageChecks(candidate, admin, interviewId) {
     { path: "/admin", user: admin, private: true },
     { path: "/admin/candidates", user: admin, private: true },
     { path: `/admin/candidates/${interviewId}`, user: admin, private: true },
-    { path: `/admin/candidates/${randomUUID()}`, user: admin, status: 404, label: "/admin/candidates/<unknown>" },
+    // Streamed under cache components, so the status is already 200 when the not-found screen renders (admins only).
+    { path: `/admin/candidates/${randomUUID()}`, user: admin, label: "/admin/candidates/<unknown>", heading: "Page not found" },
     { path: "/admin", user: candidate, status: 404, label: "/admin (not an admin)" },
   ];
   for (const width of WIDTHS) {
@@ -200,6 +204,7 @@ async function pageChecks(candidate, admin, interviewId) {
         const expected = p.status ?? 200;
         const real = errors.filter((e) => !(expected === 404 && /status of 404/.test(e)));
         report(res.status() === expected, `${label} status`, `${res.status()}`);
+        if (p.heading) report((await page.locator("h1").first().textContent())?.trim() === p.heading, `${label} shows "${p.heading}"`);
         report(!dom.hscroll, `${label} no horizontal scroll`);
         report(dom.clipped.length === 0, `${label} nothing cut off`, dom.clipped.length ? show(dom.clipped) : "");
         report(dom.overlaps.length === 0, `${label} no overlapping text`, dom.overlaps.length ? show(dom.overlaps) : "");
