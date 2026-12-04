@@ -5,6 +5,7 @@ export const VOICE_PREVIEW_STATES = [
   "soundcheck-ready",
   "soundcheck-denied",
   "voice-speaking",
+  "voice-captions",
   "voice-listening",
   "voice-thinking",
   "voice-nosignal",

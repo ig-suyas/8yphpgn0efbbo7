@@ -12,10 +12,9 @@ import { useRouter } from "next/navigation";
 import { api, apiForm, apiStream, needsSignIn, type AnswerSignals, type ApiResult, type CandidateTurn } from "@/components/api";
 import { EndScreen } from "@/components/candidate/end-screen";
 import { InterviewRoomView, type RoomNotice } from "@/components/candidate/room-view";
-import { SoundCheckView } from "@/components/voice/sound-check";
 import type { Tail } from "@/components/voice/logic/turn-taking";
 import { useVoiceRoom, type AnswerChunk, type AnswerEnd, type ReplySink } from "@/components/voice/use-voice-room";
-import type { VoiceNotice } from "@/components/voice/voice-dock";
+import type { VoiceNotice } from "@/components/voice/call-view";
 
 type Phase = "loading" | "ready" | "sending" | "received" | "ended";
 
@@ -444,23 +443,26 @@ export function InterviewRoom() {
     voice.useVoice();
   };
 
+  // Whatever ended the interview (Leave, idle, the end screen), the mic and the voice stop.
+  const hangUp = voice.hangUp;
+  useEffect(() => {
+    if (phase === "ended") hangUp();
+  }, [phase, hangUp]);
+
+  const leave = async (): Promise<boolean> => {
+    if (!view) return false;
+    const r = await api<CandidateTurn>(`/api/interviews/${view.interviewId}/leave`, { method: "POST" });
+    if (!r.ok && r.problem.status !== 404 && r.problem.status !== 409) return false;
+    voice.hangUp();
+    setPhase("ended");
+    return true;
+  };
+
   if (phase === "ended") return <EndScreen kind="ended" />;
 
   const loading = phase === "loading" || !view || voice.supported === null;
-  const soundCheck =
-    !loading && voice.mode === "voice" && !voice.checked ? (
-      <SoundCheckView
-        mic={voice.mic}
-        micLevel={voice.micLevel}
-        soundTest={voice.soundTest}
-        model={voice.model}
-        resuming={(view?.progress.current ?? 0) > 0}
-        onAllowMic={voice.allowMic}
-        onPlayTest={voice.playTest}
-        onStart={voice.start}
-        onType={typeInstead}
-      />
-    ) : undefined;
+  const checking = !loading && voice.mode === "voice" && !voice.checked;
+  const resuming = (view?.progress.current ?? 0) > 0;
 
   return (
     <InterviewRoomView
@@ -472,25 +474,28 @@ export function InterviewRoom() {
       onTextChange={onChange}
       onPaste={signals.onPaste}
       onSubmit={() => void send()}
+      onLeave={view ? leave : undefined}
       voice={
         voice.supported === null
           ? undefined
           : {
               mode: voice.mode,
               supported: voice.supported,
-              soundCheck,
+              check: checking
+                ? { resuming, starting: voice.starting, speaking: voice.soundTest === "playing", onStart: () => voice.start({ test: !resuming }) }
+                : undefined,
               turn: voice.turn,
               playing: voice.playing,
               outputLevel: voice.outputLevel,
-              dock: {
-                mic: voice.mic,
-                micLevel: voice.micLevel,
-                notice: voiceNotice,
-                announcement: voice.announcement,
-                onTypeInstead: typeInstead,
-                onListen: listen,
-                onResend: () => void sendVoice(null),
-              },
+              mic: voice.mic,
+              micLevel: voice.micLevel,
+              notice: voiceNotice,
+              caption: voice.caption,
+              captionsForced: voice.captionsForced,
+              announcement: voice.announcement,
+              onTypeInstead: typeInstead,
+              onListen: listen,
+              onResend: () => void sendVoice(null),
               onUseVoice: listen,
             }
       }

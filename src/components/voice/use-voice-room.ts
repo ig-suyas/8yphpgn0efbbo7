@@ -113,13 +113,18 @@ export interface VoiceRoom {
   /** A sentence could not be voiced (or there is no voice): captions should show. */
   captionsForced: boolean;
   soundTest: SoundTest;
+  /** Start was pressed and the sound check is running (mic prompt, test line). */
+  starting: boolean;
   /** Short, content-free status for an aria-live region. */
   announcement: string;
   allowMic(): void;
   playTest(): void;
-  start(): void;
+  /** The one-button sound check: ask for the mic, play one line (unless `test` is false), begin. */
+  start(o?: { test?: boolean }): void;
   typeInstead(): void;
   useVoice(): void;
+  /** The interview is over (left, ended, done): stop speaking and close the mic. */
+  hangUp(): void;
   /** The room is sending an answer: the reply's sentences go here as they arrive. */
   reply(): ReplySink;
 }
@@ -158,6 +163,7 @@ export function useVoiceRoom(o: VoiceRoomOptions): VoiceRoom {
   const [caption, setCaption] = useState("");
   const [captionsForced, setCaptionsForced] = useState(false);
   const [soundTest, setSoundTest] = useState<SoundTest>("idle");
+  const [starting, setStarting] = useState(false);
   const [announcement, setAnnouncement] = useState("");
 
   const micLevel = useMemo(() => createLevelStore(0), []);
@@ -317,7 +323,7 @@ export function useVoiceRoom(o: VoiceRoomOptions): VoiceRoom {
   }, [clips, synth]);
 
   const newQueue = useCallback(
-    (ac: AbortController, session: VoiceSession): SpeechQueue =>
+    (ac: AbortController, session: VoiceSession, o: { caption?: boolean } = {}): SpeechQueue =>
       createSpeechQueue<AudioBuffer>({
         session,
         sources: sources(),
@@ -328,7 +334,8 @@ export function useVoiceRoom(o: VoiceRoomOptions): VoiceRoom {
         sentenceGapMs: VOICE_CONFIG.sentenceGapMs,
         interruptFadeMs: VOICE_CONFIG.interruptFadeMs,
         onSentence: (text, _source, forced) => {
-          setCaption(text);
+          // A backchannel ("Mm-hm.") is not captioned: it would replace the question on screen.
+          if (o.caption !== false) setCaption(text);
           if (forced) setCaptionsForced(true);
         },
       }),
@@ -350,13 +357,13 @@ export function useVoiceRoom(o: VoiceRoomOptions): VoiceRoom {
 
   /** Say one short line while listening (it fades out if the candidate starts talking). */
   const sayAside = useCallback(
-    (text: string): Promise<QueueReport | null> => {
+    (text: string, o: { caption?: boolean } = {}): Promise<QueueReport | null> => {
       const session = sessionRef.current;
       if (!session || session.engine === "text") return Promise.resolve(null);
       stopAside();
       const ac = new AbortController();
       aside.current = ac;
-      const q = newQueue(ac, session);
+      const q = newQueue(ac, session, o);
       q.push({ text });
       q.end();
       return q.done.finally(() => {
@@ -452,7 +459,7 @@ export function useVoiceRoom(o: VoiceRoomOptions): VoiceRoom {
             const line = pickBackchannel(a.lastBackchannel, Math.random());
             a.lastBackchannel = line;
             a.backchannelAt = now();
-            void sayAside(line);
+            void sayAside(line, { caption: false });
           }
         } else if (e === "resumed") {
           // They carried on: drop the backchannel and keep listening.
@@ -653,29 +660,55 @@ export function useVoiceRoom(o: VoiceRoomOptions): VoiceRoom {
       .finally(() => setSoundTest("played"));
   }, [clips, engine]);
 
-  const start = useCallback(() => {
-    engine().unlock();
-    stopSpeech();
-    setSoundTest((s) => (s === "playing" ? "played" : s));
-    void (async () => {
-      const ok = micRef.current?.open ? true : await openMic();
-      if (!ok) return;
-      // One voice for the whole interview, chosen now and never changed.
-      if (!sessionRef.current) {
-        const kokoroUsable = typeof Worker !== "undefined" && kokoroRef.current?.status().state !== "failed";
-        if (!kokoroUsable) await loadBrowserVoices();
-        sessionRef.current = new VoiceSession({ kokoroUsable, femaleBrowserVoice: !kokoroUsable && synth().available() });
-        setSessionEngine(sessionRef.current.engine);
-        if (sessionRef.current.engine === "text") setCaptionsForced(true);
-        if (sessionRef.current.engine !== "kokoro") {
-          kokoroRef.current?.dispose();
-          kokoroRef.current = null;
+  const start = useCallback(
+    (o: { test?: boolean } = {}) => {
+      engine().unlock();
+      stopSpeech();
+      setStarting(true);
+      setSoundTest((s) => (s === "playing" ? "played" : s));
+      void (async () => {
+        const ok = micRef.current?.open ? true : await openMic();
+        if (!ok) {
+          setStarting(false);
+          return;
         }
-      }
-      spokenKey.current = null;
-      setChecked(true);
-    })();
-  }, [engine, openMic, stopSpeech, synth]);
+        // One voice for the whole interview, chosen now and never changed.
+        if (!sessionRef.current) {
+          const kokoroUsable = typeof Worker !== "undefined" && kokoroRef.current?.status().state !== "failed";
+          if (!kokoroUsable) await loadBrowserVoices();
+          sessionRef.current = new VoiceSession({ kokoroUsable, femaleBrowserVoice: !kokoroUsable && synth().available() });
+          setSessionEngine(sessionRef.current.engine);
+          if (sessionRef.current.engine === "text") setCaptionsForced(true);
+          if (sessionRef.current.engine !== "kokoro") {
+            kokoroRef.current?.dispose();
+            kokoroRef.current = null;
+          }
+        }
+        // One line in the interview's own voice, so the candidate hears the level before it matters.
+        const voiceEngine = sessionRef.current.engine;
+        if (o.test !== false && voiceEngine !== "text") {
+          const ac = new AbortController();
+          aside.current?.abort();
+          aside.current = ac;
+          const cap = setTimeout(() => ac.abort(), 9000);
+          setSoundTest("playing");
+          try {
+            if (voiceEngine === "kokoro") await engine().play(await clips().clip(SOUND_CHECK_LINE, ac.signal), ac.signal);
+            else await synth().speak(SOUND_CHECK_LINE, {}, ac.signal);
+          } catch {
+            // No line is fine: the interview starts anyway.
+          }
+          clearTimeout(cap);
+          if (aside.current === ac) aside.current = null;
+          setSoundTest("played");
+        }
+        spokenKey.current = null;
+        setStarting(false);
+        setChecked(true);
+      })();
+    },
+    [clips, engine, openMic, stopSpeech, synth],
+  );
 
   const typeInstead = useCallback(() => {
     replySeq.current += 1;
@@ -687,6 +720,14 @@ export function useVoiceRoom(o: VoiceRoomOptions): VoiceRoom {
     setMode("text");
     setAnnouncement("Typing mode. Type your answer in the box.");
   }, [micLevel, setMode, setTurn, stopSpeech]);
+
+  const hangUp = useCallback(() => {
+    replySeq.current += 1;
+    stopSpeech();
+    aside.current?.abort();
+    micRef.current?.close();
+    setTurn("idle");
+  }, [setTurn, stopSpeech]);
 
   const useVoice = useCallback(() => {
     setMode("voice");
@@ -710,12 +751,14 @@ export function useVoiceRoom(o: VoiceRoomOptions): VoiceRoom {
     caption,
     captionsForced,
     soundTest,
+    starting,
     announcement,
     allowMic,
     playTest,
     start,
     typeInstead,
     useVoice,
+    hangUp,
     reply,
   };
 }

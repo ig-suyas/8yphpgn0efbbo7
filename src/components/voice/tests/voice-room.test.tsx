@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
-// Voice mode in the room: every voice state shows no text of what the candidate said, no score /
-// flag / signal / rubric words, no red, keeps "Type instead" visible, and announces state changes.
-// With voice support, the live room opens on the sound check, and "Type instead" gives exactly the
-// typing flow of phase 6 (same JSON POST to the text route). Fake data only.
+// Voice mode is a video call (phase 8B, spec section 2): two tiles, at most one status word under
+// each, no instruction cards, no "I'm done" / "Start answering" / "Type instead" in the normal flow,
+// captions off by default behind a CC toggle (the interviewer's current line only), one-button sound
+// check, typing only when the mic is blocked, missing or lost (or a send failed), and a quiet Leave
+// with a confirm. Nothing the candidate said is ever shown; no score words; no red. Fake data only.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -49,70 +50,138 @@ function render(node: React.ReactNode) {
 const buttons = () => [...host.querySelectorAll("button")].filter((b) => !b.closest("[aria-hidden=true]"));
 const byText = (t: string) => buttons().find((b) => (b.textContent ?? "").includes(t));
 
+const NORMAL = ["voice-speaking", "voice-captions", "voice-listening", "voice-thinking", "voice-nosignal", "voice-muted"] as const;
+const tiles = () => [...host.querySelectorAll("[data-tile]")];
+const statusWords = () => tiles().map((t) => t.querySelector("figure > p")?.textContent ?? "");
+
 describe("voice states (dev preview fixtures)", () => {
   for (const state of VOICE_PREVIEW_STATES) {
-    it(`${state}: calm, nothing said is shown, typing always available`, async () => {
+    it(`${state}: calm, nothing said is shown, big enough targets`, async () => {
       render(<VoicePreview state={state} />);
       await flush();
       const text = host.textContent ?? "";
       expect(text).not.toMatch(FORBIDDEN);
       expect(host.innerHTML).not.toMatch(RED);
-      // Typing is always one click away (or already on screen).
-      expect(buttons().some((b) => /^Type (instead|my answers instead)$/.test((b.textContent ?? "").trim())) || !!host.querySelector("textarea")).toBe(true);
       // Every visible control is at least 44 px tall (min-h-11 = 44 px, min-h-12 = 48 px).
       for (const b of buttons()) expect(b.className, b.textContent ?? "").toMatch(/min-h-1[12]\b/);
-      if (state.startsWith("voice-") && state !== "voice-unsupported") {
-        // No answer box in voice mode, and nothing that could echo speech.
+      if (state !== "voice-unsupported") {
+        // A call: two tiles, at most one word under each, no answer box.
+        expect(tiles().map((t) => t.getAttribute("data-tile"))).toEqual(["interviewer", "you"]);
+        for (const w of statusWords()) expect(w.trim().split(/\s+/).filter(Boolean).length, w).toBeLessThanOrEqual(2);
         expect(host.querySelector("textarea")).toBeNull();
         expect(host.querySelector("[aria-live]")).not.toBeNull();
-        // No dead controls: the dock never shows a disabled button.
-        expect([...host.querySelectorAll("[data-voice-dock] button")].filter((b) => (b as HTMLButtonElement).disabled)).toHaveLength(0);
       }
     });
   }
 
-  it("listening shows only 'Listening' and a level indicator; there is no I'm done", async () => {
-    render(<VoicePreview state="voice-listening" />);
-    await flush();
-    const dock = host.querySelector("[data-voice-dock]")!;
-    expect(dock.getAttribute("data-turn")).toBe("listening");
-    expect(dock.textContent).toContain("Listening");
-    expect(dock.querySelector('[role="img"][aria-label="Microphone level"]')).not.toBeNull();
-    // The interviewer notices the end of the answer; there is nothing to press.
-    expect(byText("I'm done")).toBeUndefined();
-    expect(byText("Start answering")).toBeUndefined();
-    // The interviewer's current message stays on screen as text.
-    expect(host.textContent).toContain(FIXTURE_QUESTION.message);
+  for (const state of NORMAL) {
+    it(`${state}: the normal flow has nothing to press but CC and Leave`, async () => {
+      render(<VoicePreview state={state} />);
+      await flush();
+      const labels = buttons().map((b) => (b.textContent ?? "").trim());
+      expect(labels).toEqual(["CC", "Leave", "Leave", "Stay"]); // Leave + the (closed) confirm dialog
+      expect(byText("I'm done")).toBeUndefined();
+      expect(byText("Start answering")).toBeUndefined();
+      expect(byText("Type instead")).toBeUndefined();
+    });
+  }
+
+  it("one status word: the interviewer speaks, then listens, then thinks; the candidate's tile only says something on mic trouble", async () => {
+    const words: Record<string, string[]> = {};
+    for (const s of ["voice-speaking", "voice-listening", "voice-thinking", "voice-muted", "voice-nosignal"] as const) {
+      render(<VoicePreview state={s} />);
+      await flush();
+      words[s] = statusWords();
+      act(() => root?.unmount());
+      root = null;
+    }
+    expect(words).toEqual({
+      "voice-speaking": ["Speaking", ""],
+      "voice-listening": ["Listening", ""],
+      "voice-thinking": ["Thinking", ""],
+      "voice-muted": ["Listening", "Muted"],
+      "voice-nosignal": ["Listening", "No sound"],
+    });
   });
 
-  it("while thinking: 'Got it' and the dots, exactly like typing mode", async () => {
-    render(<VoicePreview state="voice-thinking" />);
+  it("captions are off by default; CC shows only the interviewer's current line", async () => {
+    render(<VoicePreview state="voice-speaking" />);
     await flush();
-    expect(host.querySelector("[data-voice-dock]")!.textContent).toContain("Got it.");
-    expect(byText("I'm done")).toBeUndefined();
+    expect(host.querySelector("[data-caption]")).toBeNull();
+    expect(host.textContent).not.toContain(FIXTURE_QUESTION.message);
+    const cc = byText("CC")!;
+    expect(cc.getAttribute("aria-pressed")).toBe("false");
+    act(() => cc.click());
+    await flush();
+    expect(cc.getAttribute("aria-pressed")).toBe("true");
+    const captions = host.querySelectorAll("[data-caption]");
+    expect(captions).toHaveLength(1);
+    const last = FIXTURE_QUESTION.message.split(/(?<=[.?!])\s+/).at(-1)!;
+    expect(captions[0].textContent).toBe(last);
+    act(() => cc.click());
+    await flush();
+    expect(host.querySelector("[data-caption]")).toBeNull();
   });
 
-  it("the sound check explains the mic, the audio is not saved, and typing is offered", async () => {
+  it("the sound check is one screen with one button; it says the audio isn't saved and suggests headphones", async () => {
     render(<VoicePreview state="soundcheck" />);
     await flush();
     const text = host.textContent ?? "";
-    expect(text).toContain("Check your sound");
-    expect(text).toMatch(/audio itself is not saved/);
-    expect(text).toContain("Allow microphone");
-    // One voice only: no "basic voice" choice, and Start never waits for the model download.
-    expect(byText("Continue with basic voice")).toBeUndefined();
-    expect(byText("Start the interview")!.disabled).toBe(false);
+    expect(text).toMatch(/audio isn't saved/);
+    expect(text).toMatch(/Headphones help/);
+    expect(buttons().map((b) => (b.textContent ?? "").trim())).toEqual(["Start"]);
+    expect(byText("Start")!.disabled).toBe(false);
+    expect(byText("Type instead")).toBeUndefined();
     render(<VoicePreview state="soundcheck-ready" />);
+    await flush();
+    expect(byText("Starting")!.disabled).toBe(true);
+    expect(statusWords()[0]).toBe("Speaking"); // the test line plays in the interviewer's tile
   });
 
-  it("mic denied: a calm explanation of how to re-enable it, and a way to type", async () => {
+  it("mic denied: a calm explanation, typing becomes the main path, the mic can be retried", async () => {
     render(<VoicePreview state="soundcheck-denied" />);
     await flush();
     expect(host.textContent).toContain("site settings");
-    // Typing becomes the main path; the mic can still be retried.
     expect(byText("Type my answers instead")!.className).toMatch(/bg-ink/);
-    expect(byText("Start the interview")).toBeUndefined();
     expect(byText("Try again")).toBeDefined();
+    expect(statusWords()[1]).toBe("Mic off");
+  });
+
+  it("a failed send: 'Send again', with typing as the way out", async () => {
+    render(<VoicePreview state="voice-failed" />);
+    await flush();
+    expect(byText("Send again")!.className).toMatch(/bg-ink/);
+    expect(byText("Type instead")).toBeDefined();
+  });
+
+  it("Leave asks first; Stay keeps the call", async () => {
+    const left = vi.fn(async () => true);
+    const { InterviewRoomView } = await import("@/components/candidate/room-view");
+    render(
+      <InterviewRoomView
+        phase="ready"
+        message={FIXTURE_QUESTION.message}
+        progress={FIXTURE_QUESTION.progress}
+        text=""
+        notice={null}
+        onTextChange={() => {}}
+        onSubmit={() => {}}
+        onLeave={left}
+        voice={{ mode: "voice", supported: true, turn: "listening", playing: false, mic: "ready", notice: null, caption: "", captionsForced: false, onTypeInstead() {}, onListen() {}, onResend() {} }}
+      />,
+    );
+    await flush();
+    const dialog = host.querySelector("dialog")!;
+    expect(dialog.open).toBe(false);
+    act(() => buttons().find((b) => b.hasAttribute("data-leave"))!.click());
+    expect(dialog.open).toBe(true);
+    expect(dialog.textContent).toContain("Leave the interview?");
+    act(() => [...dialog.querySelectorAll("button")].find((b) => b.textContent === "Stay")!.click());
+    expect(dialog.open).toBe(false);
+    expect(left).not.toHaveBeenCalled();
+    act(() => buttons().find((b) => b.hasAttribute("data-leave"))!.click());
+    await act(async () => [...dialog.querySelectorAll("button")].find((b) => b.textContent === "Leave")!.click());
+    expect(left).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -125,8 +194,21 @@ describe("live room with voice support", () => {
     Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: vi.fn() }, configurable: true });
   }
 
-  it("opens on the sound check; 'Type instead' gives the unchanged typing flow (JSON to the text route)", async () => {
+  it("opens on the call's sound check: one Start button, no answer box, no typing offer", async () => {
     stubVoiceSupport();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ interview: turn }), { status: 200 })));
+    const { InterviewRoom } = await import("@/app/interview/interview-room");
+    render(<InterviewRoom />);
+    await flush(20);
+    expect(host.querySelector("[data-sound-check]")).not.toBeNull();
+    expect(byText("Start")).toBeDefined();
+    expect(byText("Type instead")).toBeUndefined();
+    expect(host.querySelector("textarea")).toBeNull();
+  });
+
+  it("typing mode is the unchanged phase 6 flow (JSON to the text route); Leave ends the interview after a confirm", async () => {
+    stubVoiceSupport();
+    sessionStorage.setItem(`interview-mode:${turn.interviewId}`, "text");
     const calls: { url: string; init?: RequestInit }[] = [];
     vi.stubGlobal(
       "fetch",
@@ -134,21 +216,16 @@ describe("live room with voice support", () => {
         calls.push({ url, init });
         if (url === "/api/interviews/current") return new Response(JSON.stringify({ interview: turn }), { status: 200 });
         if (url.endsWith("/answer")) return new Response(JSON.stringify({ ...turn, message: "Next one." }), { status: 200 });
+        if (url.endsWith("/leave")) return new Response(JSON.stringify({ ...turn, status: "abandoned", done: true }), { status: 200 });
         return new Response("{}", { status: 404 });
       }),
     );
     const { InterviewRoom } = await import("@/app/interview/interview-room");
     render(<InterviewRoom />);
     await flush(20);
-    expect(host.textContent).toContain("Check your sound");
-    expect(host.querySelector("textarea")).toBeNull();
-
-    act(() => byText("Type instead")!.click());
-    await flush();
     const box = host.querySelector("textarea")!;
     expect(box).not.toBeNull();
     expect(byText("Answer out loud")).toBeDefined(); // voice stays one click away
-    expect(sessionStorage.getItem(`interview-mode:${turn.interviewId}`)).toBe("text");
 
     const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
     act(() => {
@@ -162,6 +239,14 @@ describe("live room with voice support", () => {
     expect(posts[0].url).toBe(`/api/interviews/${turn.interviewId}/answer`);
     expect(JSON.parse(String(posts[0].init!.body)).text).toBe("I would add an index and check the plan.");
     expect(calls.some((c) => c.url.includes("answer-audio"))).toBe(false);
+
+    await flush(900);
+    act(() => buttons().find((b) => b.hasAttribute("data-leave"))!.click());
+    const dialog = host.querySelector("dialog")!;
+    await act(async () => [...dialog.querySelectorAll("button")].find((b) => b.textContent === "Leave")!.click());
+    await flush(10);
+    expect(calls.some((c) => c.url === `/api/interviews/${turn.interviewId}/leave` && c.init?.method === "POST")).toBe(true);
+    expect(host.textContent).toContain("This session has ended");
   });
 
   it("a remembered typing choice survives a reload", async () => {
@@ -172,6 +257,6 @@ describe("live room with voice support", () => {
     render(<InterviewRoom />);
     await flush(20);
     expect(host.querySelector("textarea")).not.toBeNull();
-    expect(host.textContent).not.toContain("Check your sound");
+    expect(host.querySelector("[data-sound-check]")).toBeNull();
   });
 });

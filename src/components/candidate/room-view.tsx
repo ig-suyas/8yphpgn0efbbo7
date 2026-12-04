@@ -6,20 +6,21 @@
 // a quiet "Question n of N" progress line, and calm notices. Never a history list, scores, flags,
 // signals, rubric, timers, or red/error colors. A follow-up looks exactly like any other message.
 //
-// Voice mode (phase 8): the answer box is replaced by the voice dock ("Listening" + a soft level
-// indicator, never any text of what was said) and the stage follows the real audio. Before the first
-// question the sound check takes the place of the message. Typing mode is unchanged.
+// Voice mode (phase 8B): the room is a video call (src/components/voice/call-view.tsx): two tiles, one
+// status word each, captions off by default, a quiet Leave. The message is not shown as text unless the
+// candidate turns captions on. Before the first question the call screen is the sound check (one
+// button). Typing mode keeps the phase 6 layout (message + answer box) and gains the same Leave.
 import * as m from "motion/react-m";
 import { Mic } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent } from "react";
 import type { LevelStore } from "@/components/voice/logic/level";
-import { MIC_COPY } from "@/components/voice/logic/mic";
+import { CallView, type CallCheck, type VoiceNotice } from "@/components/voice/call-view";
+import { MIC_COPY, type MicStatus } from "@/components/voice/logic/mic";
 import type { VoiceTurn } from "@/components/voice/use-voice-room";
-import { quietButton } from "@/components/voice/sound-check";
-import { VoiceDock, type VoiceDockProps } from "@/components/voice/voice-dock";
 import { easeBrand } from "@/lib/motion";
-import { Arrow, focusRing, Notice, primaryCta, secondaryCta } from "./chrome";
+import { Arrow, focusRing, Notice, primaryCta, quietButton, secondaryCta } from "./chrome";
 import { InterviewerStage, STAGE_LABEL, type InterviewerStageProps, type InterviewerState } from "./interviewer-stage";
+import { LeaveControl } from "./leave-control";
 
 export type RoomPhase = "loading" | "ready" | "sending" | "received";
 export type RoomNotice = "retrying" | "failed" | "moved_on" | "load_failed" | null;
@@ -29,16 +30,29 @@ export interface RoomVoice {
   mode: "voice" | "text";
   /** false: this browser can't do voice; typing only, with a calm one-line note. */
   supported: boolean;
-  /** Shown instead of the message and answer area (voice mode, before the first question). */
-  soundCheck?: ReactNode;
+  /** Voice mode, before the first question: the call screen is the sound check. */
+  check?: CallCheck & { /** The test line is playing. */ speaking: boolean };
   turn: VoiceTurn;
   /** Interviewer audio is actually playing. */
   playing: boolean;
   /** Interviewer loudness for the stage (NaN when no Web Audio plays). */
   outputLevel?: LevelStore;
-  dock: Omit<VoiceDockProps, "busy" | "retrying" | "thinkingDots" | "turn" | "playing">;
+  mic: MicStatus;
+  micLevel?: LevelStore;
+  /** Static mic level for previews. */
+  micLevelValue?: number;
+  notice: VoiceNotice;
+  /** The interviewer's current line, for captions. */
+  caption: string;
+  captionsForced: boolean;
+  announcement?: string;
+  onTypeInstead: () => void;
+  onListen: () => void;
+  onResend: () => void;
   /** Switch from typing back to voice. */
   onUseVoice?: () => void;
+  /** Dev preview only: captions start on. */
+  defaultCaptions?: boolean;
 }
 
 export interface RoomViewProps {
@@ -56,6 +70,8 @@ export interface RoomViewProps {
   /** Forces the 3D avatar on or off regardless of the flag (dev preview only). */
   stageAvatar?: boolean;
   voice?: RoomVoice;
+  /** Leave the interview (after a confirm). Resolves false when the request failed. */
+  onLeave?: () => Promise<boolean>;
 }
 
 /** Same as the API's text limit; near it we show a soft hint, never a red counter. */
@@ -149,24 +165,18 @@ function ThinkingDots() {
   );
 }
 
-export function InterviewRoomView({ phase, message, progress, text, notice, onTextChange, onPaste, onSubmit, stageOverride, stageAvatar, voice }: RoomViewProps) {
+export function InterviewRoomView({ phase, message, progress, text, notice, onTextChange, onPaste, onSubmit, stageOverride, stageAvatar, voice, onLeave }: RoomViewProps) {
   const busy = phase === "sending" || phase === "received";
   const ready = phase === "ready";
   const voiceMode = voice?.mode === "voice";
-  const soundCheck = voiceMode ? voice.soundCheck : undefined;
   const [focused, setFocused] = useState(false);
   const speaking = useSpeaking(message, ready && !voiceMode);
   const shortcut = useShortcutLabel();
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
-  // Listening wins: "playing" is held briefly after audio ends (no flicker between sentences), and a barge-in stops it at once.
-  const voiceStage: InterviewerState = voice?.turn === "listening" ? "listening" : voice?.playing ? "speaking" : "idle";
-  const stage: InterviewerState =
-    stageOverride ??
-    (busy ? "thinking" : phase === "loading" || soundCheck ? "idle" : voiceMode ? voiceStage : speaking ? "speaking" : focused ? "listening" : "idle");
-  // Real loudness only while Web Audio plays; otherwise the stage uses the text rhythm.
-  const stageLevel = voiceMode && voice.playing && voice.turn !== "listening" ? voice.outputLevel : undefined;
+  const stage: InterviewerState = stageOverride ?? (busy ? "thinking" : phase === "loading" ? "idle" : speaking ? "speaking" : focused ? "listening" : "idle");
+  const leave = onLeave ? <LeaveControl onLeave={onLeave} /> : null;
 
   // Auto-grow the answer box with its content, up to a cap (then it scrolls).
   useLayoutEffect(() => {
@@ -199,6 +209,48 @@ export function InterviewRoomView({ phase, message, progress, text, notice, onTe
     );
   }
 
+  if (voiceMode) {
+    // Listening wins: "playing" is held briefly after audio ends (no flicker between sentences), and a barge-in stops it at once.
+    const check = phase === "loading" ? undefined : voice.check;
+    const callStage: InterviewerState =
+      stageOverride ??
+      (check
+        ? check.speaking
+          ? "speaking"
+          : "idle"
+        : busy || notice === "retrying"
+          ? "thinking"
+          : phase === "loading"
+            ? "idle"
+            : voice.turn === "listening"
+              ? "listening"
+              : voice.playing
+                ? "speaking"
+                : "idle");
+    return (
+      <CallView
+        stage={callStage}
+        stageLevel={callStage === "speaking" ? voice.outputLevel : undefined}
+        stageAvatar={stageAvatar}
+        speechText={message}
+        mic={voice.mic}
+        micLevel={voice.micLevel}
+        micLevelValue={voice.micLevelValue}
+        progressText={check || phase === "loading" ? null : progressLabel(progress)}
+        caption={voice.caption}
+        captionsForced={voice.captionsForced}
+        check={check}
+        notice={busy ? null : voice.notice}
+        announcement={voice.announcement}
+        onTypeInstead={voice.onTypeInstead}
+        onListen={voice.onListen}
+        onResend={voice.onResend}
+        leave={check ? null : leave}
+        defaultCaptions={voice.defaultCaptions}
+      />
+    );
+  }
+
   const status =
     notice === "retrying" ? (
       "One moment…"
@@ -212,29 +264,27 @@ export function InterviewRoomView({ phase, message, progress, text, notice, onTe
   return (
     <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[5fr_7fr]">
       {/* Desktop stage. */}
-      <aside aria-label="Interviewer" className="hidden flex-col items-center justify-center gap-8 border-r border-line px-10 lg:flex">
-        <LiveStage level={stageLevel} state={stage} speechText={message} avatar={stageAvatar} size="lg" className="w-[min(24rem,32vw)]" />
+      <aside aria-label="Interviewer" className="relative hidden flex-col items-center justify-center gap-8 border-r border-line px-10 lg:flex">
+        <LiveStage state={stage} speechText={message} avatar={stageAvatar} size="lg" className="w-[min(24rem,32vw)]" />
         <div className="text-center">
           <p className="font-display text-lg text-ink">Your interviewer</p>
           <p className="mt-1 text-sm text-ink-soft">An AI · {STAGE_LABEL[stage].toLowerCase()}</p>
         </div>
+        {leave ? <div className="absolute bottom-6 left-6">{leave}</div> : null}
       </aside>
 
       {/* Mobile: compact orb + progress. */}
       <div className="flex shrink-0 items-center gap-3 border-b border-line px-6 py-3 lg:hidden">
-        <LiveStage level={stageLevel} state={stage} speechText={message} avatar={stageAvatar} size="sm" className="w-14" />
+        <LiveStage state={stage} speechText={message} avatar={stageAvatar} size="sm" className="w-14" />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-ink">AI interviewer</p>
           <p className="text-xs text-ink-soft">{STAGE_LABEL[stage]}</p>
         </div>
-        {soundCheck ? null : <p className="tnum text-sm text-ink-soft">{progressLabel(progress)}</p>}
+        <p className="tnum text-sm text-ink-soft">{progressLabel(progress)}</p>
+        {leave ? <div className="-mr-3 shrink-0">{leave}</div> : null}
       </div>
 
       <section aria-label="Conversation" className="flex min-h-0 flex-1 flex-col lg:justify-center lg:overflow-y-auto lg:px-14 lg:py-12 xl:px-20">
-        {soundCheck ? (
-          soundCheck
-        ) : (
-        <>
         <div className="lg:mx-0 lg:w-full lg:max-w-[40rem]">
           <ProgressDots progress={progress} className="mb-10 hidden lg:flex" />
         </div>
@@ -262,19 +312,7 @@ export function InterviewRoomView({ phase, message, progress, text, notice, onTe
           </div>
         </div>
 
-        {/* Answer dock: pinned to the bottom on mobile, under the message on desktop. */}
-        {voiceMode ? (
-          <div className="shrink-0 border-t border-line bg-paper px-6 pb-[max(env(safe-area-inset-bottom),0.75rem)] pt-3 lg:mt-10 lg:max-w-[40rem] lg:border-0 lg:bg-transparent lg:p-0">
-            <VoiceDock
-              {...voice.dock}
-              turn={voice.turn}
-              playing={voice.playing}
-              busy={busy || phase === "loading"}
-              retrying={notice === "retrying"}
-              thinkingDots={<ThinkingDots />}
-            />
-          </div>
-        ) : (
+        {/* Answer box: pinned to the bottom on mobile, under the message on desktop. */}
         <form
           ref={formRef}
           className="shrink-0 border-t border-line bg-paper px-6 pb-[max(env(safe-area-inset-bottom),0.75rem)] pt-3 lg:mt-10 lg:max-w-[40rem] lg:border-0 lg:bg-transparent lg:p-0"
@@ -366,9 +404,6 @@ export function InterviewRoomView({ phase, message, progress, text, notice, onTe
             </button>
           </div>
         </form>
-        )}
-        </>
-        )}
       </section>
     </div>
   );

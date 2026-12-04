@@ -13,6 +13,9 @@ export const secondaryCta = `inline-flex min-h-12 items-center justify-center ga
 
 export const textLink = `inline-flex min-h-11 items-center gap-1.5 rounded-sm text-base font-medium text-ink underline decoration-line decoration-2 underline-offset-[6px] transition-colors duration-150 ease-brand hover:decoration-ink ${focusRing}`;
 
+/** A quiet text button (underlined), for secondary choices that should not compete with the moment. */
+export const quietButton = `inline-flex min-h-11 items-center gap-2 rounded-pill px-3 text-sm font-medium text-ink underline decoration-line decoration-2 underline-offset-[6px] transition-colors duration-150 ease-brand hover:decoration-ink ${focusRing}`;
+
 export function Arrow() {
   return (
     <ArrowRight

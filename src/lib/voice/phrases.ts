@@ -2,7 +2,7 @@
 // `npm run voice:build`). Every line here is pre-generated as a clip, loudness-normalized like the rest.
 
 /** Played by the sound check (the click that plays it also unlocks audio). */
-export const SOUND_CHECK_LINE = "Hi, this is how I'll sound during the interview. If you can hear me clearly, you're all set.";
+export const SOUND_CHECK_LINE = "This is how I'll sound today. If you can hear me clearly, we're all set.";
 
 /** Said while an answer is being retried. */
 export const ONE_MOMENT_LINE = "One moment.";

@@ -7,7 +7,7 @@
 import { act, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BACKCHANNELS } from "@/lib/voice/phrases";
+import { BACKCHANNELS, SOUND_CHECK_LINE } from "@/lib/voice/phrases";
 import { createLevelStore } from "../logic/level";
 import type { MicEvent } from "../logic/mic";
 import { useVoiceRoom, type AnswerChunk, type AnswerEnd, type VoiceRoom } from "../use-voice-room";
@@ -214,15 +214,23 @@ afterEach(() => {
   host.remove();
 });
 
-async function startInterview() {
+async function startInterview(test = false) {
   await wait();
   expect(live.voice.mode).toBe("voice");
-  act(() => live.voice.start());
+  act(() => live.voice.start({ test }));
   await wait(20);
   await wait(150);
 }
 
 describe("voice turns", () => {
+  it("Start is the whole sound check: one line in the interview's voice, then the first question", async () => {
+    await startInterview(true);
+    await wait(150);
+    expect(played).toEqual([SOUND_CHECK_LINE, "First question here."]);
+    expect(live.voice.checked).toBe(true);
+    expect(live.voice.starting).toBe(false);
+  });
+
   it("speaks the message, then listens", async () => {
     await startInterview();
     expect(played).toEqual(["First question here."]);

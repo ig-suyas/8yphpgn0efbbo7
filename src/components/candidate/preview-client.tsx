@@ -5,7 +5,6 @@ import { useMemo, useState, type FormEvent } from "react";
 import type { CandidateTurn } from "@/components/api";
 import { createLevelStore } from "@/components/voice/logic/level";
 import type { MicStatus } from "@/components/voice/logic/mic";
-import { SoundCheckView } from "@/components/voice/sound-check";
 import { useVoiceRoom, type VoiceTurn } from "@/components/voice/use-voice-room";
 import type { VoicePreviewState } from "./preview-states";
 import { FIXTURE_FOLLOW_UP, FIXTURE_INTRO, FIXTURE_QUESTION } from "./fixtures";
@@ -100,19 +99,8 @@ export function VoicePreview({ state, turn = FIXTURE_QUESTION, stageAvatar }: { 
             : state === "voice-lost"
               ? "lost"
               : "ready";
-  const voiceTurn: VoiceTurn = state === "voice-speaking" ? "speaking" : state === "voice-listening" || state === "voice-nosignal" || state === "voice-muted" ? "listening" : "idle";
-  const soundCheck = sc ? (
-    <SoundCheckView
-      mic={mic}
-      micLevelValue={0.42}
-      soundTest={state === "soundcheck-ready" ? "played" : "idle"}
-      model={state === "soundcheck-ready" ? { state: "ready", progress: 1 } : { state: "loading", progress: 0.38 }}
-      onAllowMic={noop}
-      onPlayTest={noop}
-      onStart={noop}
-      onType={noop}
-    />
-  ) : undefined;
+  const speaking = state === "voice-speaking" || state === "voice-captions";
+  const voiceTurn: VoiceTurn = speaking ? "speaking" : state === "voice-listening" || state === "voice-nosignal" || state === "voice-muted" ? "listening" : "idle";
   return (
     <InterviewRoomView
       phase={state === "voice-thinking" ? "sending" : "ready"}
@@ -122,22 +110,24 @@ export function VoicePreview({ state, turn = FIXTURE_QUESTION, stageAvatar }: { 
       notice={null}
       onTextChange={setText}
       onSubmit={noop}
+      onLeave={async () => true}
       stageAvatar={stageAvatar}
       voice={{
         mode: state === "voice-unsupported" ? "text" : "voice",
         supported: state !== "voice-unsupported",
-        soundCheck,
+        check: sc ? { resuming: false, starting: state === "soundcheck-ready", speaking: state === "soundcheck-ready", onStart: noop } : undefined,
         turn: voiceTurn,
-        playing: state === "voice-speaking",
-        outputLevel: state === "voice-speaking" ? level : undefined,
-        dock: {
-          mic,
-          micLevelValue: state === "voice-listening" ? 0.42 : state === "voice-nosignal" ? 0 : 0.1,
-          notice: state === "voice-failed" ? "send_failed" : null,
-          onTypeInstead: noop,
-          onListen: noop,
-          onResend: noop,
-        },
+        playing: speaking,
+        outputLevel: speaking || state === "soundcheck-ready" ? level : undefined,
+        mic,
+        micLevelValue: state === "voice-listening" || state === "soundcheck-ready" ? 0.42 : state === "voice-nosignal" ? 0 : 0.1,
+        notice: state === "voice-failed" ? "send_failed" : null,
+        caption: speaking ? turn.message.split(/(?<=[.?!])\s+/).at(-1) ?? "" : "",
+        captionsForced: false,
+        defaultCaptions: state === "voice-captions",
+        onTypeInstead: noop,
+        onListen: noop,
+        onResend: noop,
         onUseVoice: noop,
       }}
     />
@@ -206,37 +196,33 @@ export function VoiceLivePreview({ stageAvatar }: { stageAvatar?: boolean }) {
           setTurnKey((k) => k + 1);
         }}
         stageAvatar={stageAvatar}
+        onLeave={async () => {
+          voice.hangUp();
+          qaMark("left", "1");
+          return true;
+        }}
         voice={
           loading
             ? undefined
             : {
                 mode: voice.mode,
                 supported: !!voice.supported,
-                soundCheck:
-                  voice.mode === "voice" && !voice.checked ? (
-                    <SoundCheckView
-                      mic={voice.mic}
-                      micLevel={voice.micLevel}
-                      soundTest={voice.soundTest}
-                      model={voice.model}
-                      onAllowMic={voice.allowMic}
-                      onPlayTest={voice.playTest}
-                      onStart={voice.start}
-                      onType={voice.typeInstead}
-                    />
-                  ) : undefined,
+                check:
+                  voice.mode === "voice" && !voice.checked
+                    ? { resuming: false, starting: voice.starting, speaking: voice.soundTest === "playing", onStart: () => voice.start() }
+                    : undefined,
                 turn: voice.turn,
                 playing: voice.playing,
                 outputLevel: voice.outputLevel,
-                dock: {
-                  mic: voice.mic,
-                  micLevel: voice.micLevel,
-                  notice: null,
-                  announcement: voice.announcement,
-                  onTypeInstead: voice.typeInstead,
-                  onListen: voice.useVoice,
-                  onResend: noop,
-                },
+                mic: voice.mic,
+                micLevel: voice.micLevel,
+                notice: null,
+                caption: voice.caption,
+                captionsForced: voice.captionsForced,
+                announcement: voice.announcement,
+                onTypeInstead: voice.typeInstead,
+                onListen: voice.useVoice,
+                onResend: noop,
                 onUseVoice: voice.useVoice,
               }
         }

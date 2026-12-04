@@ -1,4 +1,5 @@
-// Visual and flow QA for voice mode (phase 8), on the dev-only /dev/candidate-preview route.
+// Visual and flow QA for voice mode (phase 8, the call room of phase 8B), on the dev-only
+// /dev/candidate-preview route.
 //
 // 1. Static voice states (sound check, mic states, listening, speaking, thinking, failures) at
 //    1440 / 768 / 390 px: the shared DOM checks (horizontal scroll, overlap,
@@ -6,9 +7,10 @@
 // 2. The live flow (?view=voice-live: the real voice controller with a fake submit) in Chromium with a
 //    fake microphone: --use-fake-device-for-media-stream, --use-fake-ui-for-media-stream and
 //    --use-file-for-fake-audio-capture (a WAV built from a generated clip with silence around it).
-//    Sound check -> allow mic (level must move) -> test line -> start -> the interviewer speaks ->
-//    listening -> the turn ends by itself after the pause (no "I'm done") -> chunks -> the streamed
-//    reply is spoken -> listening again -> a second answer ends by itself -> "Type instead".
+//    One-button sound check (Start: mic, the ring must move, one test line, begin) -> the interviewer
+//    speaks -> listening -> the turn ends by itself after the pause (no "I'm done") -> chunks -> the
+//    streamed reply is spoken -> listening again -> a second answer ends by itself -> CC shows one
+//    line and hides again -> Leave asks first (Stay keeps the call; Leave ends it).
 //    The per-reply timings the page records in development (window.__interviewTimings) are reported.
 //
 // Usage: npm run qa:voice   (needs `npm run dev`; BASE_URL defaults to http://localhost:3000)
@@ -26,7 +28,7 @@ const WIDTHS = process.env.WIDTHS ? process.env.WIDTHS.split(",").map(Number) : 
 const HEIGHT = { 1440: 900, 1024: 768, 768: 1024, 390: 844 };
 const STATES = (
   process.env.VIEWS ??
-  "soundcheck,soundcheck-ready,soundcheck-denied,voice-speaking,voice-listening,voice-thinking,voice-nosignal,voice-muted,voice-lost,voice-failed,voice-unsupported"
+  "soundcheck,soundcheck-ready,soundcheck-denied,voice-speaking,voice-captions,voice-listening,voice-thinking,voice-nosignal,voice-muted,voice-lost,voice-failed,voice-unsupported"
 ).split(",").filter(Boolean);
 const FAKE_MIC = resolve(process.env.FAKE_MIC ?? `${OUT}/fake-mic.wav`);
 const url = (v) => `${BASE}/dev/candidate-preview?view=${v}`;
@@ -52,7 +54,7 @@ function voiceLeaks() {
   const text = (main?.innerText ?? "").toLowerCase();
   const words = ["score", "flag", "signal", "rubric", "transcript", "caption", "you said", "timer", "remaining", "seconds", "minutes left", "incorrect", "wrong", "error", "failed"];
   const found = words.filter((w) => text.includes(w));
-  const reds = [...(main?.querySelectorAll("[data-voice-dock] *, [data-sound-check] *") ?? [])].filter((el) => {
+  const reds = [...(main?.querySelectorAll("[data-call] *") ?? [])].filter((el) => {
     const c = getComputedStyle(el).color.match(/\d+/g)?.map(Number) ?? [0, 0, 0];
     return c[0] > 170 && c[1] < 90 && c[2] < 90;
   });
@@ -84,32 +86,30 @@ for (const state of STATES) {
 
 // ---------- 2. Live flow with a fake microphone ----------
 
-async function maxBarScale(page, ms) {
+/** Largest scale of the candidate's mic ring over `ms` (1 = still). */
+async function maxRingScale(page, ms) {
   return page.evaluate(async (ms) => {
     let max = 0;
     const end = performance.now() + ms;
     while (performance.now() < end) {
-      for (const el of document.querySelectorAll('[aria-label="Microphone level"] > span')) {
-        const m = /scaleY\(([\d.]+)\)/.exec(el.style.transform);
-        if (m) max = Math.max(max, Number(m[1]));
-      }
+      const el = document.querySelector('[data-tile="you"] span[aria-hidden]');
+      const m = el && /scale\(([\d.]+)\)/.exec(el.style.transform);
+      if (m) max = Math.max(max, Number(m[1]));
       await new Promise((r) => setTimeout(r, 50));
     }
     return max;
   }, ms);
 }
 
-/** Record the dock's turn states (and answers count) for a while. */
+/** Record the call's stage (and the answers count) for a while. */
 async function watchTurns(page, ms, until) {
   return page.evaluate(
     async ({ ms, until }) => {
       const seen = [];
       const end = performance.now() + ms;
       while (performance.now() < end) {
-        const t = document.querySelector("[data-voice-dock]")?.getAttribute("data-turn") ?? "none";
-        const stage = document.querySelector('main [data-state]:not([hidden])')?.getAttribute("data-state") ?? "?";
-        const key = `${t}/${stage}`;
-        if (seen.at(-1) !== key) seen.push(key);
+        const stage = document.querySelector("[data-call]")?.getAttribute("data-stage") ?? "none";
+        if (seen.at(-1) !== stage) seen.push(stage);
         const answers = Number(document.querySelector("[data-voice-live]")?.getAttribute("data-answers") ?? 0);
         if (until && answers >= until) break;
         await new Promise((r) => setTimeout(r, 80));
@@ -120,7 +120,8 @@ async function watchTurns(page, ms, until) {
   );
 }
 
-for (const width of WIDTHS) {
+const LIVE_WIDTHS = process.env.LIVE_WIDTHS !== undefined ? process.env.LIVE_WIDTHS.split(",").filter(Boolean).map(Number) : WIDTHS;
+for (const width of LIVE_WIDTHS) {
   const ctx = await browser.newContext({ viewport: { width, height: HEIGHT[width] }, deviceScaleFactor: 1, permissions: ["microphone"] });
   const page = await ctx.newPage();
   const errors = [];
@@ -131,39 +132,25 @@ for (const width of WIDTHS) {
   try {
     await page.goto(url("voice-live"), { waitUntil: "networkidle" });
     await page.waitForSelector("[data-sound-check]", { timeout: 10_000 });
-    step("soundCheckShown", true);
-    await page.getByRole("button", { name: "Allow microphone" }).click();
-    await page.waitForSelector('[data-sound-check][data-mic="ready"]', { timeout: 10_000 });
-    step("micReady", true);
-    const scale = await maxBarScale(page, 4000);
-    step("meterMoves", scale > 0.3 ? `yes (max scale ${scale.toFixed(2)})` : `NO (max scale ${scale.toFixed(2)})`);
+    const labels = await page.locator("main button").allInnerTexts();
+    step("soundCheckOneButton", labels.map((l) => l.trim()).join(",") === "Start" ? true : `NO (${labels.join(",")})`);
+    step("noTypeInsteadInNormalFlow", (await page.getByRole("button", { name: /Type instead/ }).count()) === 0);
     await shot(page, `${OUT}/live-soundcheck-${width}.png`);
 
-    await page.getByRole("button", { name: /Play a test line/ }).click();
-    const played = await page
-      .getByRole("button", { name: /Play again/ })
-      .waitFor({ timeout: 20_000 })
-      .then(() => true)
-      .catch(() => false);
-    step("testLinePlayed", played);
-
-    if (process.env.MODEL === "1" && width === WIDTHS[0]) {
-      const t0 = Date.now();
-      const model = await page
-        .waitForSelector('[data-sound-check][data-model="ready"], [data-sound-check][data-model="failed"]', { timeout: 240_000 })
-        .then((el) => el.getAttribute("data-model"))
-        .catch(() => "timeout");
-      step("kokoroInBrowser", `${model} after ${Math.round((Date.now() - t0) / 1000)} s`);
-    }
-    step("noBasicVoiceChoice", (await page.getByRole("button", { name: /basic voice/i }).count()) === 0);
-    const startBtn = page.getByRole("button", { name: /Start the interview/ });
-    step("startEnabledWithoutWaiting", await startBtn.isEnabled());
-    await startBtn.click();
-    await page.waitForSelector("[data-voice-dock]", { timeout: 10_000 });
+    const t0 = Date.now();
+    await page.getByRole("button", { name: "Start" }).click();
+    await page.waitForSelector('[data-call][data-mic="ready"]', { timeout: 10_000 });
+    const scale = await maxRingScale(page, 3000);
+    step("micRingMoves", scale > 1.05 ? `yes (max scale ${scale.toFixed(2)})` : `NO (max scale ${scale.toFixed(2)})`);
+    const began = await page
+      .waitForSelector("[data-sound-check]", { state: "detached", timeout: 20_000 })
+      .then(() => `yes after ${((Date.now() - t0) / 1000).toFixed(1)} s (one click)`)
+      .catch(() => "NO");
+    step("startedAfterTestLine", began);
 
     // First answer: the interviewer speaks (clips), the mic opens, the fake speech ends by itself.
     const first = await watchTurns(page, 45_000, 1);
-    step("firstTurnStates", first.seen.join(" > "));
+    step("firstTurnStages", first.seen.join(" > "));
     step("firstAnswerEndsByItself", first.answers >= 1);
     const marks = await page.evaluate(() => ({ ...document.body.dataset }));
     step("chunks", `${marks.chunks ?? 0} uploaded, last ${marks.lastChunkBytes ?? "?"} bytes ${marks.lastChunkType ?? "?"}; parts in answer: ${marks.lastAnswerParts ?? "?"}`);
@@ -171,12 +158,14 @@ for (const width of WIDTHS) {
 
     // The streamed reply is spoken, then it listens again and the next answer also ends by itself.
     const listening = await page
-      .waitForSelector('[data-voice-dock][data-turn="listening"]', { timeout: 45_000 })
+      .waitForFunction(() => Number(document.querySelector("[data-voice-live]")?.getAttribute("data-answers")) >= 1 && document.querySelector("[data-call]")?.getAttribute("data-stage") === "listening", null, { timeout: 45_000 })
       .then(() => true)
       .catch(() => false);
     step("listensAfterReply", listening);
     if (listening) {
       await shot(page, `${OUT}/live-listening-${width}.png`);
+      const words = await page.$$eval("[data-tile]", (els) => els.map((e) => e.querySelector("figure > p")?.textContent ?? ""));
+      step("statusWords", words.join(" | "));
       const second = await watchTurns(page, 45_000, 2);
       step("secondAnswerEndsByItself", second.answers >= 2);
     }
@@ -185,10 +174,32 @@ for (const width of WIDTHS) {
     const leaks = await page.evaluate(voiceLeaks);
     step("noLeaks", leaks.found.length === 0 && leaks.reds === 0 ? true : JSON.stringify(leaks));
 
-    await page.getByRole("button", { name: "Type instead" }).click();
-    const box = await page.waitForSelector("textarea#answer", { timeout: 5000 }).then(() => true).catch(() => false);
-    step("typeInstead", box);
-    await shot(page, `${OUT}/live-typed-${width}.png`);
+    // Captions: off by default, one line when on, gone when off. When a line could not be voiced (no
+    // Kokoro in headless Chromium) captions are forced on and the toggle is hidden by design.
+    const forced = (await page.getByRole("button", { name: "Captions" }).count()) === 0;
+    if (forced) {
+      const cap = await page.locator("[data-caption]").allInnerTexts();
+      step("captionsForcedOneLine", cap.length === 1 ? `yes, forced by a voice fallback ("${cap[0].slice(0, 60)}")` : `NO (${cap.length})`);
+    } else {
+      step("captionsOffByDefault", (await page.locator("[data-caption]").count()) === 0);
+      await page.getByRole("button", { name: "Captions" }).click();
+      const cap = await page.locator("[data-caption]").allInnerTexts();
+      step("captionsOneLine", cap.length === 1 ? `yes ("${cap[0].slice(0, 60)}")` : `NO (${cap.length})`);
+      await shot(page, `${OUT}/live-captions-${width}.png`);
+      await page.getByRole("button", { name: "Captions" }).click();
+      step("captionsHideAgain", (await page.locator("[data-caption]").count()) === 0);
+    }
+
+    // Leave: asks first; Stay keeps the call; Leave ends it.
+    await page.locator("[data-leave]").click();
+    const dialog = page.locator("dialog[open]");
+    step("leaveAsksFirst", (await dialog.count()) === 1 && (await dialog.innerText()).includes("Leave the interview?"));
+    await shot(page, `${OUT}/live-leave-${width}.png`);
+    await dialog.getByRole("button", { name: "Stay" }).click();
+    step("stayKeepsCall", (await page.locator("dialog[open]").count()) === 0 && (await page.locator("[data-call]").count()) === 1);
+    await page.locator("[data-leave]").click();
+    await page.locator("dialog[open]").getByRole("button", { name: "Leave" }).click();
+    step("leaveEnds", await page.waitForFunction(() => document.body.dataset.left === "1", null, { timeout: 5000 }).then(() => true).catch(() => false));
   } catch (e) {
     step("exception", String(e.message ?? e).slice(0, 300));
   }
