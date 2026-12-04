@@ -1,19 +1,67 @@
 // Server-side environment. Values are never logged; errors name the variable only.
 import { z } from "zod";
 
+/** An unset variable and an empty one (`NAME=` in .env.local) mean the same thing. */
+const blank = <T extends z.ZodType>(schema: T) => z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), schema);
+
+const required = blank(z.string().min(1));
+const optionalText = blank(z.string().min(1).optional());
+const optionalMinutes = blank(z.coerce.number().positive().optional());
+
+/** What the database, LLM and speech-to-text clients need. */
 const ServerEnvSchema = z.object({
-  DATABASE_URL: z.string().min(1),
-  GROQ_API_KEY: z.string().min(1),
-  GROQ_BASE_URL: z.url(),
-  GROQ_MODEL_CHAT: z.string().min(1),
-  GROQ_MODEL_SCORE: z.string().min(1),
+  DATABASE_URL: required,
+  GROQ_API_KEY: required,
+  GROQ_BASE_URL: blank(z.url()),
+  GROQ_MODEL_CHAT: required,
+  GROQ_MODEL_SCORE: required,
   /** The conversation brain (one streamed call per turn). Defaults to the chat model; chosen by `npm run bench:brain`. */
-  GROQ_MODEL_BRAIN: z.string().min(1).optional(),
+  GROQ_MODEL_BRAIN: optionalText,
   /** Speech-to-text for voice answers (phase 8). */
-  GROQ_MODEL_STT: z.string().min(1).default("whisper-large-v3-turbo"),
-  ADMIN_EMAILS: z.string().default(""),
+  GROQ_MODEL_STT: blank(z.string().min(1).default("whisper-large-v3-turbo")),
+  ADMIN_EMAILS: blank(z.string().default("")),
 });
 export type ServerEnv = z.infer<typeof ServerEnvSchema>;
+
+/** Everything the running server needs, checked once at startup (src/instrumentation.ts). */
+export const StartupEnvSchema = ServerEnvSchema.extend({
+  AUTH_SECRET: blank(z.string().min(16)),
+  AUTH_GOOGLE_ID: required,
+  AUTH_GOOGLE_SECRET: required,
+  AUTH_URL: blank(z.url().optional()),
+  AUTH_TRUST_HOST: optionalText,
+  INACTIVITY_LIMIT_MINUTES: optionalMinutes,
+  QUESTION_SOFT_LIMIT_MINUTES: optionalMinutes,
+  NEXT_PUBLIC_INTERVIEWER_AVATAR: blank(z.enum(["on", "off"]).optional()),
+});
+
+export interface EnvProblems {
+  missing: string[];
+  invalid: string[];
+}
+
+/** Which variables are missing or invalid. Names only: no value ever leaves this function. */
+export function checkStartupEnv(env: Record<string, string | undefined>): EnvProblems {
+  const parsed = StartupEnvSchema.safeParse(env);
+  if (parsed.success) return { missing: [], invalid: [] };
+  const names = [...new Set(parsed.error.issues.map((i) => String(i.path[0])))].sort();
+  const absent = (n: string) => !env[n]?.trim();
+  return { missing: names.filter(absent), invalid: names.filter((n) => !absent(n)) };
+}
+
+export function envProblemMessage({ missing, invalid }: EnvProblems): string {
+  const parts = [
+    missing.length ? `Missing environment variables: ${missing.join(", ")}.` : "",
+    invalid.length ? `Invalid environment variables: ${invalid.join(", ")}.` : "",
+  ].filter(Boolean);
+  return `The server cannot start. ${parts.join(" ")} Set them in .env.local (or the host's settings); .env.example describes each one.`;
+}
+
+/** Throws one clear error listing every missing or invalid variable by name. */
+export function assertStartupEnv(env: Record<string, string | undefined> = process.env): void {
+  const problems = checkStartupEnv(env);
+  if (problems.missing.length || problems.invalid.length) throw new Error(envProblemMessage(problems));
+}
 
 let cached: ServerEnv | undefined;
 

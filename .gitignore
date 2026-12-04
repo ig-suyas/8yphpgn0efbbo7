@@ -43,6 +43,11 @@ next-env.d.ts
 
 # private working notes
 HANDOFF.md
+DEPLOY.md
+HUMAN_INTERVIEWER_SPEC.md
+
+# local tool settings
+.claude/
 
 # visual QA output
 /.qa/
